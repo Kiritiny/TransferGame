@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f2e9">
+  <title>乗り換えシミュレーション</title>
+  <style>
+    :root{color-scheme:light;--ink:#233931;--muted:#627269;--green:#21654e;--deep:#174d3b;--paper:#f4f2e9;--gold:#d79b48;--white:#fffef9}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Yu Gothic",Meiryo,sans-serif;min-height:100vh}
+    button{font:inherit} button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+    main{width:100%;margin:auto;padding:clamp(12px,1.5vw,28px)}
+    .board{border:1px solid #ccd5c7;border-radius:22px;background:var(--white);overflow:hidden;box-shadow:0 8px 24px #243d2810}
+    .board-legend{flex:1 1 0;margin-left:auto;display:flex;align-items:center;justify-content:flex-end;gap:6px 16px;flex-wrap:wrap;font-size:15px;color:#405449;line-height:1.5}
+    .board-legend>span{white-space:nowrap}
+    .legend-stop{color:#c43d32}
+    .legend-pass{color:#237a9e}
+    .legend-express{display:inline-block;filter:url(#expressColor)}
+    .speed-button:hover{background:#e9f0e5}
+    .scroll{width:100%;overflow:hidden}
+    .map{position:relative;width:100%;height:330px;isolation:isolate;overflow:hidden;background:linear-gradient(180deg,#e6eee2 0%,#edf2e5 58%,#e2e9d9 100%)}
+    .landscape{position:absolute;inset:0;width:100%;height:100%;z-index:-1;opacity:.85}
+    .route-area{position:absolute;left:3%;right:3%;top:0;height:280px}
+    .tracks{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+    .overtake-effect{position:absolute;width:0;height:0;z-index:8;pointer-events:none;transform:scale(1.3);transform-origin:0 0;--fx-text:#ff9638}
+    .overtake-effect.transfer{--fx-text:#ffdc42}
+    .overtake-effect.wait{--fx-text:#80e0ff}
+    .overtake-caption,.overtake-spark{position:absolute;white-space:nowrap;animation-timing-function:ease-out;animation-fill-mode:both}
+    .overtake-caption{left:0;top:0;font-family:inherit;font-size:12px;font-weight:700;line-height:1.2;letter-spacing:normal;color:var(--fx-text);background:rgba(20,58,42,.68);padding:1px 3px;border-radius:2px;-webkit-text-stroke:0;text-shadow:none;animation:overtakeCaption 1.4s ease-out both}
+    .overtake-spark{left:0;top:0;font-size:15px;animation:overtakeSpark 1.4s cubic-bezier(.16,.65,.35,1) both}
+    .overtake-spark.twinkle{offset-path:var(--spark-path);offset-anchor:center;offset-rotate:0deg;animation-name:overtakeSparkMove,overtakeTwinkle;animation-duration:1.4s,1s;animation-timing-function:linear,linear}
+    .wait .overtake-spark{
+      animation:clockFall 1.4s linear both,clockSway var(--sway-time) ease-in-out infinite alternate both;
+      animation-delay:var(--delay),var(--delay);
+    }
+    @keyframes clockFall{
+      0%{top:0;opacity:0}
+      12%{opacity:1}
+      60%{opacity:1}
+      100%{top:var(--drop);opacity:0}
+    }
+    @keyframes clockSway{
+      from{transform:translate(calc(-50% - var(--sway)),-50%) rotate(-12deg)}
+      to{transform:translate(calc(-50% + var(--sway)),-50%) rotate(12deg)}
+    }
+    @keyframes overtakeCaption{0%{opacity:0;transform:translate(-50%,-110%) scale(.9)}12%,75%{opacity:1;transform:translate(-50%,-110%) scale(1)}100%{opacity:0;transform:translate(-50%,-110%) scale(1)}}
+    @keyframes overtakeSpark{0%{opacity:0;transform:translate(-50%,-50%) rotate(0deg) scale(.6)}12%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--turn)) scale(.9)}}
+    @keyframes overtakeSparkMove{from{offset-distance:0%}to{offset-distance:100%}}
+    @keyframes overtakeTwinkle{0%{opacity:0}7%,23%,42%,62%,78%{opacity:1}16%,34%,52%,70%{opacity:.15}100%{opacity:0}}
+    .stations{position:absolute;inset:0}
+    .station{position:absolute;top:48.5714%;transform:translate(-50%,-50%);width:58px;height:15%;display:flex;align-items:center;justify-content:center}
+    .platform{position:relative;width:100%;height:100%;overflow:hidden;border:2px solid #526b57;border-radius:3px;background:#f4f0d9}
+    .platform:after{content:"";position:absolute;inset:0;box-shadow:inset 0 3px #d5b660,inset 0 -3px #d5b660;pointer-events:none}
+    .platform-side{position:absolute;left:0;right:0;height:50%;transition:background-color .2s}
+    .platform-side.up{top:0}.platform-side.down{bottom:0}
+    .platform-side.local-lit{background:#79bd83;box-shadow:inset 0 0 8px #34a34b;animation:platformGlow 1s ease-in-out infinite alternate}
+    .platform-side.express-lit{background:#e47866;box-shadow:inset 0 0 8px #c54432;animation:platformGlow 1s ease-in-out infinite alternate}
+    .platform-side.local-lit.express-lit{background:linear-gradient(90deg,#79bd83 0 50%,#e47866 50% 100%)}
+    @keyframes platformGlow{from{filter:brightness(.95)}to{filter:brightness(1.25)}}
+    .station-info{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;white-space:nowrap;line-height:1.1;pointer-events:none;z-index:1}
+    .extra-platform{display:none;position:absolute;left:0;width:100%;border:2px solid #526b57;border-radius:3px;background:#f4f0d9;box-shadow:inset 0 2px #d5b660,inset 0 -2px #d5b660}
+    .station.type-2>.platform,.station.type-3>.platform{display:none}
+    .station.type-2 .extra-platform,.station.type-3 .extra-platform{display:block}
+    .type-3 .extra-platform{height:52.38%}
+    .type-3 .extra-platform.up{top:-257.14%}.type-3 .extra-platform.down{top:304.76%}
+    .type-2 .extra-platform{height:57.14%}
+    .type-2 .extra-platform.up{top:-157.14%}.type-2 .extra-platform.down{top:200%}
+    .extra-platform.local-lit{background:#79bd83;animation:platformGlow 1s ease-in-out infinite alternate}
+    .extra-platform.express-lit{background:#e47866;animation:platformGlow 1s ease-in-out infinite alternate}
+    .extra-platform.local-lit.express-lit{background:linear-gradient(90deg,#79bd83 0 50%,#e47866 50% 100%)}
+    .type-2 .station-info,.type-3 .station-info{color:#304b3c}
+    .local-track-label{display:none;position:absolute;left:50%;transform:translate(-50%,-50%);padding:1px 4px;border:1px solid #9aaf9b;border-radius:3px;background:#edf4e8;color:#315b40;font-size:10px;font-weight:750;line-height:1.2;white-space:nowrap;pointer-events:none;z-index:2}
+    .type-2 .local-track-label,.type-3 .local-track-label{display:block}
+    .local-track-label.up{top:-178.5714%}.local-track-label.down{top:278.5714%}
+    .station.terminal .local-track-label.down{display:block;top:178.5714%}
+    .type-controls{position:absolute;left:3%;right:3%;top:280px;height:46px}
+    .type-button{position:absolute;top:8px;transform:translateX(-50%);width:70px;height:28px;padding:1px;border:1px solid #aabbaa;border-radius:6px;background:#f9faf3;color:#345443;font-size:10px;font-weight:750;cursor:pointer;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:3px}
+    .type-button svg{width:12px;height:12px;flex:none}
+    .type-button:hover{background:#e3eddf}
+    .num{display:block;font-size:10px;color:#405b4a;letter-spacing:.12em;font-weight:750;margin-bottom:2px}
+    .station-name{display:block;font-size:13px;font-weight:750;letter-spacing:.01em}
+    .stop-switch,.stop-fixed{position:absolute;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:2px;width:44px;height:20px;padding:1px;border:1px solid #b7c7b6;border-radius:12px;background:#edf1e8;color:#415b49;font-size:10px;font-weight:750;white-space:nowrap;z-index:2}
+    .stop-switch{cursor:pointer}
+    .stop-fixed{top:-78.5714%;background:#f8dfd8;border-color:#c87969;color:#873b2e;pointer-events:none}
+    .stop-fixed.down{top:178.5714%}
+    .stop-fixed.pass{background:#e5f3fa;border-color:#91bed2;color:#276784;opacity:.5}
+    .stop-fixed.pass:before{content:none}
+    .stop-switch.up{top:-78.5714%}
+    .stop-switch.down{top:178.5714%}
+    .stop-switch:before,.stop-fixed:before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#82958a}
+    .stop-fixed:before{background:#b94c37}
+    .stop-switch[aria-checked="true"]{background:#f8dfd8;border-color:#c87969;color:#873b2e}
+    .stop-switch[aria-checked="true"]:before{background:#b94c37}
+    .stop-switch[aria-checked="false"]{flex-direction:row-reverse;background:#dceff8;border-color:#8ab8ce;color:#235e7b}
+    .stop-switch[aria-checked="false"]:before{background:#4e98ba}
+    .stop-switch:hover,.stop-switch:focus-visible{opacity:1;border-color:#526b57}
+    .train{position:absolute;top:67.86%;left:0;transform:translate(-50%,-100%);font-size:42px;line-height:1.1;z-index:3;filter:drop-shadow(0 2px 2px #435c4240);will-change:left,top;user-select:none;pointer-events:none}
+    .express{z-index:4;filter:url(#expressColor) drop-shadow(0 2px 2px #6d332840)}
+    .controls{padding:10px 25px;display:flex;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap}
+    .buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:none;max-width:100%}
+    .fleet-control{display:flex;align-items:center;gap:5px;border:1px solid #cad4c7;border-radius:10px;padding:4px 6px;background:#f9faf3;font-size:13px;font-weight:700}
+    .fleet-label{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+    .fleet-label [aria-hidden]{font-size:17px;line-height:1.15}
+    .fleet-control button{width:30px;height:32px;border:1px solid #b9c9b8;border-radius:6px;background:#fffef9;color:var(--ink);cursor:pointer;font-weight:800}
+    .fleet-control button:disabled{background:#e3e5e3;border-color:#d0d4d0;color:#787e79;cursor:default}
+    .fleet-count{min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
+    .btn{border:1px solid #cad4c7;border-radius:10px;background:#f9faf3;color:var(--ink);font-weight:700;font-size:14px;padding:10px 16px;cursor:pointer;min-height:43px}
+    .btn:hover{background:#e9f0e5}.primary{background:var(--green);color:white;border-color:var(--green);min-width:112px}.primary:hover{background:var(--deep)}
+    .speed-label{font-size:13px;color:var(--muted);font-weight:650}
+    .speed-button{min-width:78px;display:flex;align-items:center;gap:8px}
+    .diagram{margin-top:20px}
+    .diagram-scroll{background:#fffef9}
+    .diagram-canvas{width:100%;padding:10px 15px}
+    #diagramSvg{display:block;width:100%;height:362px;font-family:inherit}
+    @media(max-width:650px){
+      main{padding:8px 6px}
+      .controls{padding:10px 12px}
+      .board{border-radius:12px}
+      .board-legend{flex-basis:100%;margin-left:0;justify-content:flex-start;font-size:13px}
+      .board-legend>span{white-space:normal}
+    }
+    @media(min-aspect-ratio:3/2) and (max-height:850px){
+      main{padding:16px 24px}
+      .map{height:260px}
+      .route-area{height:220px}
+      .type-controls{top:220px;height:38px}
+      .type-button{width:64px;height:24px;top:6px;font-size:9px}
+      .train{font-size:36px}
+      .station{width:54px}
+      .stop-switch,.stop-fixed{width:40px;height:18px;font-size:9px}
+      .num{font-size:9px;margin-bottom:1px}
+      .station-name{font-size:12px}
+      .controls{padding:10px 20px}
+      .diagram{margin-top:14px}
+      #diagramSvg{height:clamp(230px,calc(100dvh - 372px),362px)}
+    }
+    @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}.overtake-caption{transform:translate(-50%,-110%)}.overtake-spark{display:none}}
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
+    <defs><filter id="expressColor" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -4 4 0 0 -0.12" result="greenRed"/>
+      <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 4 -4 0 0.4" result="greenBlue"/>
+      <feComposite in="greenRed" in2="greenBlue" operator="in" result="greenMask"/>
+      <feComponentTransfer in="greenMask" result="solidGreenMask"><feFuncA type="linear" slope="3"/></feComponentTransfer>
+      <feColorMatrix in="SourceGraphic" type="matrix" values="0.10 1.10 0 0 0  0.04 0.26 0 0 0  0.03 0.21 0 0 0  0 0 0 1 0" result="redSource"/>
+      <feComposite in="redSource" in2="solidGreenMask" operator="in" result="redPaint"/>
+      <feComposite in="redPaint" in2="SourceGraphic" operator="over"/>
+    </filter></defs>
+  </svg>
+  <main>
+    <section class="board" aria-label="路線ボード">
+      <div class="scroll" id="scroll"><div class="map" id="routeMap">
+        <svg class="landscape" viewBox="0 0 1000 280" preserveAspectRatio="none" aria-hidden="true">
+          <defs><pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0H0V26" fill="none" stroke="#829b7f" stroke-opacity=".15" stroke-width="1"/></pattern></defs>
+          <rect width="1000" height="280" fill="url(#grid)"/>
+          <path d="M0 113 Q75 73 145 101 T295 90 T440 96 T575 77 T725 99 T870 79 T1000 85 V150 H0Z" fill="#d3e2cf"/>
+          <path d="M0 208 Q105 172 205 205 T415 197 T620 211 T810 190 T1000 197 V280 H0Z" fill="#d7e3cc"/>
+          <path d="M0 242 Q125 211 255 234 T520 232 T760 229 T1000 241 V280 H0Z" fill="#cbdcbe"/>
+          <g fill="#a6bf9d" opacity=".7"><path d="M40 220l8-17 8 17h-6v8h-4v-8zM65 227l6-13 7 13h-5v7h-3v-7zM330 235l9-20 10 20h-7v8h-5v-8zM676 221l8-17 8 17h-6v8h-4v-8zM921 224l10-22 10 22h-8v8h-4v-8z"/></g>
+        </svg>
+        <div class="route-area">
+          <svg class="tracks" id="tracksSvg" viewBox="0 0 1000 280" preserveAspectRatio="none" aria-hidden="true">
+            <g id="trackDrawing"></g>
+          </svg>
+          <div class="stations" id="stations"></div><div class="train" id="train" role="img" aria-label="各駅停車の電車">🚃</div>
+          <div class="train express" id="expressTrain" role="img" aria-label="急行列車">🚃</div>
+        </div>
+        <div class="type-controls" id="typeControls" aria-label="駅タイプ"></div>
+      </div></div>
+      <div class="controls">
+        <div class="buttons">
+          <button id="toggle" class="btn primary" type="button">Ⅱ 一時停止</button>
+          <button class="btn speed-button" id="speed" type="button" aria-label="運転速度 1倍。クリックで2倍に変更"><span class="speed-label">運転速度</span><span id="speedValue">1 倍</span></button>
+          <div class="fleet-control" role="group" aria-label="急行列車数">
+            <span class="fleet-label"><span class="legend-express" aria-hidden="true">🚃</span>急行</span>
+            <button type="button" id="expressMinus" aria-label="急行を減らす">−</button>
+            <span class="fleet-count" id="expressCount">2</span>
+            <button type="button" id="expressPlus" aria-label="急行を増やす">＋</button>
+          </div>
+        </div>
+        <div class="board-legend" aria-label="操作説明">
+          <span><span class="legend-express">🚃</span>急行：<strong class="legend-stop">停車</strong> or <strong class="legend-pass">通過</strong> をクリックで変更できます</span>
+          <span>🚃普通：各駅に停まります</span>
+          <span>🏠駅のタイプを変更できます</span>
+        </div>
+      </div>
+    </section>
+    <section class="board diagram" aria-label="運行ダイヤ">
+      <div class="scroll diagram-scroll"><div class="diagram-canvas" id="diagramCanvas">
+        <svg id="diagramSvg" viewBox="0 0 1100 362" preserveAspectRatio="none" role="img" aria-label="縦軸が駅、横軸が運転経過時間の運行ダイヤ">
+          <defs>
+            <clipPath id="plotClip"><rect id="plotRect" x="130" y="26" width="946" height="307"/></clipPath>
+            <clipPath id="pastClip"><rect id="pastRect" x="130" y="26" width="0" height="307"/></clipPath>
+            <clipPath id="futureClip"><rect id="futureRect" x="130" y="26" width="946" height="307"/></clipPath>
+          </defs>
+          <g id="diagramGrid"></g>
+          <g clip-path="url(#plotClip)">
+            <g id="localPastGroup" clip-path="url(#pastClip)" fill="none" stroke="#21654e" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"></g>
+            <g id="localFutureGroup" clip-path="url(#futureClip)" fill="none" stroke="#72a184" stroke-width="3" stroke-dasharray="7 5" stroke-linejoin="round" stroke-linecap="round"></g>
+            <g id="expressPastGroup" clip-path="url(#pastClip)" fill="none" stroke="#bd4b37" stroke-width="3.5" stroke-linejoin="miter"></g>
+            <g id="expressFutureGroup" clip-path="url(#futureClip)" fill="none" stroke="#d88876" stroke-width="3" stroke-dasharray="7 5" stroke-linejoin="miter"></g>
+            <g id="diagramEvents" aria-hidden="true"></g>
+          </g>
+          <line id="nowLine" y1="26" y2="333" stroke="#b87325" stroke-width="2"/>
+          <circle id="nowDot" r="5" fill="#b87325" stroke="#fffef9" stroke-width="2"/>
+          <text id="nowLabel" y="17" text-anchor="middle" font-size="12" font-weight="700" fill="#945716">現在</text>
+        </svg>
+      </div></div>
+    </section>
+  </main>
+  <script>
+    const names = ['青瀬','若葉台','桜小路','清流橋','川音町','青葉通り','花見公園','朝市前','水辺','緑ヶ丘','花野','丘陵','潮風浜','夕凪'];
+    const lastStation = names.length - 1;
+    const stationXs = [0,94,168,242,316,390,464,538,612,686,760,834,906,1000];
+    const initialTypes = { '清流橋': 2, '緑ヶ丘': 2, '青葉通り': 3, '丘陵': 3 };
+    const stationTypes = names.map(name => initialTypes[name] || 1);
+    let trackWidth = 1040;
+    const leftCross = [30,64], rightCross = [936,970];
+
+    function branchGeometry(index) {
+      const x = stationXs[index];
+      const gap = Math.min(index ? x - stationXs[index-1] : 100, index < lastStation ? stationXs[index+1] - x : 100);
+      const terminal = index === 0 || index === lastStation;
+      const extent = Math.min(54 * 1000 / trackWidth, gap * .46, terminal ? 26 : Infinity);
+      return { extent, flat: Math.min(29 * 1000 / trackWidth, extent * .68) };
+    }
+    function branchAmount(x, index) {
+      const { extent, flat } = branchGeometry(index);
+      const distance = Math.abs(x - stationXs[index]);
+      return distance <= flat ? 1 : distance >= extent ? 0 : (extent - distance) / (extent - flat);
+    }
+    const tracksSvg = document.getElementById('tracksSvg'), trackDrawing = document.getElementById('trackDrawing');
+    function drawTracks(width, height) {
+      trackWidth = width;
+      tracksSvg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+      const x = value => value * width / 1000, y = value => value * height / 280;
+      const segments = [
+        [-30,82,1030,82], [-30,190,1030,190],
+        [leftCross[0],82,leftCross[1],190], [leftCross[0],190,leftCross[1],82],
+        [rightCross[0],82,rightCross[1],190], [rightCross[0],190,rightCross[1],82]
+      ];
+      stationTypes.forEach((type, index) => {
+        if (type === 1) return;
+        const center = stationXs[index], { extent, flat } = branchGeometry(index);
+        for (const [main, outer] of [[82,40],[190,232]]) {
+          segments.push([center-extent,main,center-flat,outer], [center-flat,outer,center+flat,outer], [center+flat,outer,center+extent,main]);
+        }
+      });
+      let sleepers = '', rails = '', highlights = '', beds = '';
+      const line = (a,b,c,d) => 'M' + a.toFixed(2) + ' ' + b.toFixed(2) + ' L' + c.toFixed(2) + ' ' + d.toFixed(2) + ' ';
+      for (const [x1,y1,x2,y2] of segments) {
+        const ax=x(x1), ay=y(y1), bx=x(x2), by=y(y2);
+        const dx=bx-ax, dy=by-ay, length=Math.hypot(dx,dy), nx=-dy/length, ny=dx/length;
+        beds += line(ax,ay,bx,by);
+        for (let d=5; d<length; d+=13) {
+          const cx=ax+dx*d/length, cy=ay+dy*d/length;
+          sleepers += line(cx-nx*7,cy-ny*7,cx+nx*7,cy+ny*7);
+        }
+        for (const side of [-1,1]) {
+          const ox=nx*3.6*side, oy=ny*3.6*side;
+          rails += line(ax+ox,ay+oy,bx+ox,by+oy);
+          highlights += line(ax+ox,ay+oy-0.6,bx+ox,by+oy-0.6);
+        }
+      }
+      trackDrawing.innerHTML =
+        '<path d="' + beds + '" fill="none" stroke="#9eae9e" stroke-opacity=".18" stroke-width="15"/>' +
+        '<path d="' + sleepers + '" fill="none" stroke="#a29f8a" stroke-opacity=".75" stroke-width="2.7"/>' +
+        '<path d="' + rails + '" fill="none" stroke="#829484" stroke-width="2.8"/>' +
+        '<path d="' + highlights + '" fill="none" stroke="#c4d1c2" stroke-width=".9"/>';
+    }
+    const stations = document.getElementById('stations');
+    const iconTemplates = { local: document.getElementById('train'), express: document.getElementById('expressTrain') };
+    const trainLayer = iconTemplates.local.parentElement;
+    Object.values(iconTemplates).forEach(node => node.remove());
+    const toggle = document.getElementById('toggle');
+    const speed = document.getElementById('speed');
+    const speedValue = document.getElementById('speedValue');
+    const speeds = [1, 2, 4, 8];
+    let speedIndex = 0;
+    speed.addEventListener('click', () => {
+      speedIndex = (speedIndex + 1) % speeds.length;
+      const next = speeds[(speedIndex + 1) % speeds.length];
+      speedValue.textContent = `${speeds[speedIndex]} 倍`;
+      speed.setAttribute('aria-label', `運転速度 ${speeds[speedIndex]}倍。クリックで${next}倍に変更`);
+    });
+    const expressStops = {
+      up: names.map((_, index) => [0,3,6,9,lastStation].includes(index)),
+      down: names.map((_, index) => index !== 0 && index !== lastStation && [3,6,9].includes(index))
+    };
+
+    function stationSwitches(index) {
+      const name = names[index], terminal = index === 0 || index === lastStation;
+      return ['up','down'].map(direction => {
+        if (terminal && direction === 'down') return '';
+        if (terminal) return '<span class="stop-fixed up" title="終端駅・急行は必ず停車">停車</span>';
+        if (stationTypes[index] === 3)
+          return `<span class="stop-fixed pass ${direction}" title="${name}・急行は通過">通過</span>`;
+        const label = direction === 'up' ? '上り線' : '下り線';
+        const stopping = expressStops[direction][index];
+        return `<button class="stop-switch ${direction}" data-direction="${direction}" type="button" role="switch" aria-checked="${stopping}" aria-label="${name}の${label}の急行停車" title="${name}・${label}の急行停車を切り替え">${stopping ? '停車' : '通過'}</button>`;
+      }).join('');
+    }
+    const stationElements = names.map((name, index) => {
+      const el = document.createElement('div');
+      el.className = `station type-${stationTypes[index]}` + (index === 0 || index === lastStation ? ' terminal' : '');
+      el.style.left = `${stationXs[index] / 10}%`;
+      el.dataset.index = index;
+      el.innerHTML = `<span class="platform" aria-hidden="true"><span class="platform-side up"></span><span class="platform-side down"></span></span><span class="extra-platform up" aria-hidden="true"></span><span class="extra-platform down" aria-hidden="true"></span><span class="local-track-label up" aria-hidden="true">普通</span><span class="local-track-label down" aria-hidden="true">普通</span><div class="station-info"><span class="num">${String(index + 1).padStart(2,'0')}</span><span class="station-name">${name}</span></div><div class="station-switches">${stationSwitches(index)}</div>`;
+      stations.appendChild(el);
+      return el;
+    });
+    const typeControls = document.getElementById('typeControls');
+    names.forEach((name, index) => {
+      if (index === 0 || index === lastStation) return;
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'type-button';
+      button.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6A5.8 5.8 0 0 1 13 4.8L14 6M14 2.5V6h-3.5M13.5 10A5.8 5.8 0 0 1 3 11.2L2 10M2 13.5V10h3.5"/></svg><span></span>';
+      button.style.left = `${stationXs[index] / 10}%`;
+      function updateLabel() {
+        button.querySelector('span').textContent = `タイプ${['','１','２','３'][stationTypes[index]]}`;
+        button.setAttribute('aria-label', `${name}の駅タイプ ${stationTypes[index]}。クリックで切り替え`);
+        button.title = ['','共用ホーム','急行停車選択・普通停車','急行通過・普通停車'][stationTypes[index]];
+      }
+      updateLabel();
+      button.addEventListener('click', () => {
+        stationTypes[index] = stationTypes[index] % 3 + 1;
+        const el = stationElements[index];
+        el.className = 'station type-' + stationTypes[index];
+        el.querySelector('.station-switches').innerHTML = stationSwitches(index);
+        updateLabel();
+        if (stationTypes[index] === 1) locals.forEach(local => {
+          if (stops[local.step % stops.length] === index) local.waitFor = [];
+        });
+        if (stationTypes[index] === 3) releaseExpressAt(index);
+        refreshExpressPlan();
+        drawTracks(trackWidth, lastFitHeight);
+        lastPlatformLights = '';
+        drawDiagram(); render();
+      });
+      typeControls.appendChild(button);
+    });
+    stations.addEventListener('click', event => {
+      const button = event.target.closest('.stop-switch');
+      if (!button) return;
+      const index = Number(button.closest('.station').dataset.index), direction = button.dataset.direction;
+      const stopping = expressStops[direction][index] = !expressStops[direction][index];
+      button.setAttribute('aria-checked', String(stopping));
+      button.textContent = stopping ? '停車' : '通過';
+      if (!stopping) releaseExpressAt(index, direction);
+      refreshExpressPlan();
+      drawDiagram(); render();
+    });
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const platformSides = stationElements.map(el => ({
+      up: el.querySelector('.platform-side.up'),
+      down: el.querySelector('.platform-side.down'),
+      extraUp: el.querySelector('.extra-platform.up'),
+      extraDown: el.querySelector('.extra-platform.down')
+    }));
+    let lastPlatformLights = '';
+    // Simulation time is measured in milliseconds. At 1x, one real second is one diagram minute.
+    const msPerDiagramMinute = 500;
+    const dwellTime = 550, travelTime = 1500, terminalDwell = 1000;
+    const localCycle = 120 * msPerDiagramMinute;
+    const stops = [
+      ...Array.from({ length: names.length }, (_, i) => i),
+      ...Array.from({ length: names.length - 2 }, (_, i) => lastStation - 1 - i)
+    ];
+    // Spread the time left after running and turning back over all intermediate stops.
+    const localDwell = (localCycle - stops.length * travelTime - 2 * terminalDwell) / (stops.length - 2);
+    function isTerminal(step) {
+      const station = stops[step % stops.length];
+      return station === 0 || station === lastStation;
+    }
+    function scheduledDwell(step, kind) {
+      if (isTerminal(step)) return terminalDwell;
+      if (kind === 'local') return localDwell;
+      return expressStopsAt(step) ? dwellTime : 0;
+    }
+    function expressPlatformAt(step) {
+      const station = stops[step % stops.length];
+      if (station === 0 || station === lastStation) return 'up';
+      return stops[(step + 1) % stops.length] > station ? 'down' : 'up';
+    }
+    function expressStopsAt(step) {
+      const station = stops[step % stops.length];
+      if (isTerminal(step)) return true;
+      if (stationTypes[station] === 3) return false;
+      return expressStops[expressPlatformAt(step)][station];
+    }
+    function sectionTime(kind, step) {
+      if (kind === 'local') return travelTime;
+      return expressStopsAt(step) && expressStopsAt(step + 1) ? travelTime : travelTime / 1.3;
+    }
+    let clock = 0, playing = !reducedMotion.matches, last = null, lastDiagram = -Infinity;
+    function stationPosition(step, progress) {
+      const from = stops[step % stops.length];
+      const to = stops[(step + 1) % stops.length];
+      return from + (to - from) * progress;
+    }
+
+    function trainPosition(train) {
+      const from = stops[train.step % stops.length];
+      const to = stops[(train.step + 1) % stops.length];
+      const terminalTrack = isTerminal(train.step) || isTerminal(train.step + 1);
+      return {
+        from, to, station: from,
+        dwelling: train.phase === 'dwell',
+        position: stationPosition(train.step, train.progress),
+        terminalTrack: terminalTrack ? (train.kind === 'local' ? 'down' : 'up') : null
+      };
+    }
+    function trackPosition(current, localTrain = false) {
+      const index = Math.min(lastStation - 1, Math.floor(current.position));
+      const fraction = current.position - index;
+      const x = stationXs[index] + (stationXs[index + 1] - stationXs[index]) * fraction;
+      const direction = current.to > current.from ? 'down' : 'up';
+      let y = direction === 'down' ? 190 : 82;
+      // Cross only when the terminal platform and the running track differ.
+      if (current.terminalTrack && current.terminalTrack !== direction) {
+        const leftTerminal = current.from === 0 || current.to === 0;
+        const [a, b] = leftTerminal ? leftCross : rightCross;
+        const fractionAcross = Math.max(0, Math.min(1, (x - a) / (b - a)));
+        const platformY = current.terminalTrack === 'down' ? 190 : 82;
+        const platformWeight = leftTerminal ? 1 - fractionAcross : fractionAcross;
+        y += (platformY - y) * platformWeight;
+      }
+      if (localTrain && (Math.abs(y - 82) < 1e-6 || Math.abs(y - 190) < 1e-6)) {
+        let branch = 0;
+        stationTypes.forEach((type, i) => { if (type !== 1) branch = Math.max(branch, branchAmount(x, i)); });
+        y += (y < 136 ? -42 : 42) * branch;
+      }
+      return { x, y };
+    }
+    const diagramGrid = document.getElementById('diagramGrid');
+    const pathLayers = {
+      local: [document.getElementById('localPastGroup'), document.getElementById('localFutureGroup')],
+      express: [document.getElementById('expressPastGroup'), document.getElementById('expressFutureGroup')]
+    };
+    const pastRect = document.getElementById('pastRect'), futureRect = document.getElementById('futureRect');
+    const nowLine = document.getElementById('nowLine'), nowDot = document.getElementById('nowDot'), nowLabel = document.getElementById('nowLabel');
+    const diagramSvg = document.getElementById('diagramSvg'), plotRect = document.getElementById('plotRect');
+    const plotLeft = 130, plotTop = 38, stationGap = (321 - plotTop) / lastStation;
+    let plotRight = 1076;
+
+    function expressCycleTime() {
+      let duration = 0;
+      for (let step = 0; step < stops.length; step++)
+        duration += sectionTime('express', step) + scheduledDwell(step, 'express');
+      return duration;
+    }
+    const windowSeconds = 2 * localCycle / msPerDiagramMinute;
+    function trainAtOffset(kind, offset) {
+      let step = referenceStation(kind);
+      while (true) {
+        const runTime = sectionTime(kind, step);
+        const dwell = scheduledDwell(step, kind);
+        // Snap round-off at station boundaries to the start of the next stop.
+        if (offset < dwell + runTime - 1e-8) {
+          const dwelling = offset < dwell;
+          const train = { step, phase: dwelling ? 'dwell' : 'travel', elapsed: dwelling ? offset : 0,
+            runTime, progress: dwelling ? 0 : (offset - dwell) / runTime, velocity: dwelling ? 0 : 1 / runTime };
+          if (kind === 'local') return { ...train, waitFor: [] };
+          return train;
+        }
+        offset = Math.max(0, offset - dwell - runTime);
+        step++;
+      }
+    }
+    const referenceStation = kind => kind === 'local' ? 0 : lastStation;
+    const initialExpressCount = 2;
+    const expresses = Array.from({ length: initialExpressCount }, (_, i) =>
+      trainAtOffset('express', i * expressCycleTime() / initialExpressCount));
+    const LOCAL_COUNT = 6, MAX_EXPRESSES = 6;
+    const locals = Array.from({ length: LOCAL_COUNT }, (_, i) => trainAtOffset('local', i * localCycle / LOCAL_COUNT));
+    const minDwell = 400, maxDwell = 850;
+    let desiredExpresses = expresses.length;
+    let departingExpress = null;
+    let expressPlan;
+    const retiredTraces = [];
+    let nextTrainId = 1;
+
+    function registerTrain(train, kind) {
+      train.id = nextTrainId++;
+      train.kind = kind;
+      train.dwellTarget = scheduledDwell(train.step, kind);
+      train.referenceDue = null;
+      train.misses = 0;
+      train.history = [{ time: clock, route: routeOf(train) }];
+      const icon = iconTemplates[kind].cloneNode(true);
+      icon.removeAttribute('id');
+      icon.setAttribute('aria-label', (kind === 'local' ? '普通列車 ' : '急行列車 ') + train.id);
+      trainLayer.appendChild(icon);
+      const paths = pathLayers[kind].map(group => {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        group.appendChild(path);
+        return path;
+      });
+      train.visual = { icon, past: paths[0], future: paths[1] };
+      return train;
+    }
+    locals.forEach(train => registerTrain(train, 'local'));
+    expresses.forEach(train => registerTrain(train, 'express'));
+    function releaseExpressAt(index, direction = null) {
+      expresses.forEach(rapid => {
+        if (rapid.phase !== 'dwell' || stops[rapid.step % stops.length] !== index ||
+            isTerminal(rapid.step) ||
+            (direction !== null && expressPlatformAt(rapid.step) !== direction)) return;
+        rapid.phase = 'travel';
+        rapid.elapsed = 0;
+        rapid.history.push({ time: clock, route: routeOf(rapid) });
+      });
+    }
+    const eventStyles = {
+      pass: { label: '追い抜き', emoji: '✨' },
+      transfer: { label: '乗り換え', emoji: '⭐' },
+      wait: { label: '待ち', emoji: '🕒' }
+    };
+    const eventHistory = [];
+    const diagramEvents = document.getElementById('diagramEvents');
+    function routeOf(train) {
+      return train.step + train.progress;
+    }
+    function routeGap(ahead, behind) {
+      return ((ahead - behind) % stops.length + stops.length) % stops.length;
+    }
+
+    function nominalExpressCycle() {
+      const total = expressCycleTime();
+      return total + Math.max(dwellTime * 2, total * .08);
+    }
+    function timeToReference(train) {
+      const { kind } = train;
+      let step = train.step, time = 0;
+      if (train.phase === 'dwell' && stops[step % stops.length] === referenceStation(kind))
+        return Math.max(0, terminalDwell - train.elapsed);
+      if (train.phase === 'dwell') time += Math.max(0, scheduledDwell(step, kind) - train.elapsed);
+      time += (1 - train.progress) * train.runTime;
+      step++;
+      while (stops[step % stops.length] !== referenceStation(kind)) {
+        time += scheduledDwell(step, kind);
+        time += kind === 'express' ? sectionTime(kind, step) : train.runTime;
+        step++;
+      }
+      return time + terminalDwell;
+    }
+    function adjustedDwell(train, fleet, now) {
+      let target = scheduledDwell(train.step, train.kind);
+      if (train.kind === 'local' && train.referenceDue !== null) {
+        const remaining = stops.length - train.step % stops.length;
+        const intermediateStops = remaining - (remaining > lastStation ? 1 : 0);
+        const slack = train.referenceDue - now - timeToReference(train);
+        target += slack / intermediateStops;
+      }
+      // Only expresses adjust their stops to the gaps ahead and behind.
+      if (train.kind === 'express' && fleet.length > 1) {
+        const others = fleet.filter(other => other !== train);
+        const ahead = Math.min(...others.map(other => routeGap(routeOf(other), routeOf(train))));
+        const behind = Math.min(...others.map(other => routeGap(routeOf(train), routeOf(other))));
+        target += (behind - ahead) * train.runTime * .08;
+      }
+      return Math.max(minDwell, Math.min(maxDwell, target));
+    }
+    function prepareDwell(train, fleet, now) {
+      const station = stops[train.step % stops.length];
+      if (station === referenceStation(train.kind) && train.referenceDue !== null)
+        train.dwellTarget = Math.max(terminalDwell, train.referenceDue - now);
+      else if (isTerminal(train.step)) train.dwellTarget = terminalDwell;
+      else train.dwellTarget = adjustedDwell(train, fleet, now);
+    }
+    function finishDwell(train, now) {
+      if (stops[train.step % stops.length] === referenceStation(train.kind) && train.referenceDue !== null) {
+        const delay = Math.max(0, now - train.referenceDue);
+        if (train.kind === 'local') {
+          // Keep the original departure slots. Recover up to 10% extra speed per round trip.
+          const correction = delay / stops.length;
+          train.runTime = Math.max(travelTime / 1.1, travelTime - correction);
+          train.referenceDue += localCycle;
+        } else {
+          const tolerance = Math.max(100, expressPlan.interval * .015);
+          train.misses = delay > tolerance ? train.misses + 1 : 0;
+          do {
+            train.referenceDue += expressPlan.cycle;
+          } while (train.referenceDue < now + terminalDwell);
+        }
+      }
+      train.phase = 'travel';
+      train.elapsed = 0;
+    }
+    function refreshExpressPlan(cycle = nominalExpressCycle()) {
+      for (const train of expresses) {
+        const runTime = sectionTime('express', train.step);
+        if (train.phase === 'travel' && train.runTime !== runTime)
+          train.history.push({ time: clock, route: routeOf(train) });
+        train.runTime = runTime;
+      }
+      const interval = cycle / Math.max(1, desiredExpresses);
+      expressPlan = { cycle, interval };
+      const ordered = expresses.map(train => ({
+        train, ready: timeToReference(train)
+      })).sort((a,b) => a.ready - b.ready);
+      const first = ordered.length ? Math.max(...ordered.map((item, i) => item.ready - i * interval)) : 0;
+      ordered.forEach(({ train }, i) => {
+        train.referenceDue = clock + first + i * interval;
+        train.misses = 0;
+        if (train.phase === 'dwell') prepareDwell(train, expresses, clock - train.elapsed);
+      });
+    }
+
+    function advanceSimulation(normals, rapids, amount, endTime, onSample = null, onTrainEvent = null) {
+      const minGap = 0.6, clearance = 0.65, epsilon = 1e-8;
+      const trains = [...normals, ...rapids], localCount = normals.length;
+      let remaining = amount;
+      const emit = () => onSample?.(endTime - remaining, trains);
+      const announceOvertakes = () => {
+        for (const normal of normals) for (const wait of normal.waitFor) {
+          if (wait.shown || routeOf(rapids[wait.index]) < wait.crossAt - epsilon) continue;
+          wait.shown = true;
+          if (onTrainEvent) onTrainEvent({
+            time: endTime - remaining,
+            station: stops[normal.step % stops.length],
+            type: expressStopsAt(normal.step) ? 'transfer' : 'pass',
+            direction: expressPlatformAt(normal.step)
+          });
+        }
+      };
+      while (remaining > epsilon) {
+        const now = endTime - remaining;
+        for (const normal of normals) {
+          if (normal.phase !== 'dwell') continue;
+          const station = stops[normal.step % stops.length];
+          normal.waitFor = normal.waitFor.filter(wait => routeOf(rapids[wait.index]) < wait.clearAt - epsilon);
+          if (stationTypes[station] !== 1) rapids.forEach((rapid, index) => {
+            const behind = routeGap(routeOf(normal), routeOf(rapid));
+            if (behind <= 1 + epsilon && !normal.waitFor.some(wait => wait.index === index)) {
+              const crossAt = routeOf(rapid) + behind;
+              normal.waitFor.push({ index, crossAt, clearAt: crossAt + clearance, shown: false });
+              emit();
+            }
+          });
+          // At either terminal the local waits for the express to clear the departure gap.
+          const awaitingExpress = isTerminal(normal.step) && rapids.some(rapid =>
+            stops[rapid.step % stops.length] === station && rapid.progress < minGap - epsilon);
+          if (!awaitingExpress && normal.elapsed >= normal.dwellTarget - epsilon && normal.waitFor.length === 0) {
+            finishDwell(normal, now);
+            emit();
+          }
+        }
+        announceOvertakes();
+        for (const rapid of rapids) {
+          if (rapid.phase === 'dwell' &&
+              (!expressStopsAt(rapid.step) || rapid.elapsed >= rapid.dwellTarget - epsilon)) {
+            finishDwell(rapid, now);
+            emit();
+          }
+        }
+        const routes = trains.map(routeOf);
+        const velocities = trains.map(train => train.phase === 'travel' ? 1 / train.runTime : 0);
+        const pairs = [];
+        for (let i = 0; i < trains.length; i++) for (let j = 0; j < trains.length; j++) {
+          if (i === j) continue;
+          const gap = routeGap(routes[j], routes[i]), different = (i < localCount) !== (j < localCount);
+          // The two terminal platforms have independent arrivals and a shared departure route.
+          const terminalPlatform = different && isTerminal(trains[j].step) && trains[j].phase === 'dwell';
+          if (terminalPlatform && gap > epsilon && gap <= 1 + epsilon) continue;
+          if (gap <= epsilon) {
+            if (!different && i < j) continue;
+            if (different && isTerminal(trains[i].step) && i >= localCount) continue;
+            if (different && !isTerminal(trains[i].step) && i < localCount) continue;
+          }
+          const leaderStation = stops[trains[j].step % stops.length];
+          const canPass = different && trains[j].phase === 'dwell' && stationTypes[leaderStation] !== 1;
+          if (canPass && gap <= 1 + epsilon) continue;
+          pairs.push({ i, j, gap, target: canPass ? 1 : minGap });
+        }
+        for (let pass = 0; pass < trains.length + 1; pass++) {
+          let changed = false;
+          for (const { i, j, gap } of pairs) {
+            if (gap > minGap + epsilon) continue;
+            const cap = gap < minGap - epsilon ? 0 : velocities[j];
+            if (velocities[i] > cap) { velocities[i] = cap; changed = true; }
+          }
+          if (!changed) break;
+        }
+        let speedChanged = false;
+        trains.forEach((train, i) => {
+          if (Math.abs(train.velocity - velocities[i]) <= 1e-12) return;
+          // Only a moving express brought to a halt by a local triggers a wait.
+          if (onTrainEvent && i >= localCount && train.phase === 'travel' &&
+              train.velocity > 0 && velocities[i] === 0 &&
+              pairs.some(pair => pair.i === i && pair.j < localCount && pair.gap <= minGap + epsilon)) {
+            const position = trainPosition(train);
+            onTrainEvent({ type: 'wait', time: now, station: position.position, track: trackPosition(position) });
+          }
+          train.velocity = velocities[i];
+          speedChanged = true;
+        });
+        if (speedChanged) emit();
+        let dt = remaining;
+        const limit = value => { if (value < dt) dt = value; };
+        trains.forEach((train, i) => {
+          if (train.phase === 'dwell') {
+            if (train.elapsed < train.dwellTarget - epsilon) limit(train.dwellTarget - train.elapsed);
+          } else if (velocities[i] > 0) limit((1 - train.progress) / velocities[i]);
+        });
+        for (const normal of normals) if (normal.phase === 'dwell') for (const wait of normal.waitFor) {
+          const velocity = velocities[localCount + wait.index];
+          if (velocity <= 0) continue;
+          const rapidRoute = routes[localCount + wait.index];
+          limit(Math.max(0, (wait.clearAt - rapidRoute) / velocity));
+          const toCross = (wait.crossAt - rapidRoute) / velocity;
+          if (!wait.shown && toCross > epsilon) limit(toCross);
+        }
+        for (const { i, j, gap, target } of pairs) {
+          if (gap > target + epsilon && velocities[i] > velocities[j])
+            limit((gap - target) / (velocities[i] - velocities[j]));
+          if (gap < minGap - epsilon && velocities[j] > velocities[i])
+            limit((minGap - gap) / (velocities[j] - velocities[i]));
+        }
+        trains.forEach((train, i) => {
+          if (train.phase === 'travel') train.progress += velocities[i] * dt;
+          else if (train.phase === 'dwell') train.elapsed = Math.min(train.dwellTarget, train.elapsed + dt);
+        });
+        remaining = dt === remaining ? 0 : remaining - dt;
+        announceOvertakes();
+        trains.forEach((train, i) => {
+          if (train.phase !== 'travel' || train.progress < 1 - 1e-12) return;
+          train.step++;
+          train.progress = 0;
+          if (i >= localCount) train.runTime = sectionTime('express', train.step);
+          if (i < localCount || expressStopsAt(train.step)) {
+            train.phase = 'dwell';
+            train.elapsed = 0;
+            if (i < localCount) train.waitFor = [];
+            prepareDwell(train, i < localCount ? normals : rapids, endTime - remaining);
+          }
+          emit();
+        });
+      }
+    }
+
+    function canSpawnExpress() {
+      return expresses.every(train => Math.min(routeGap(routeOf(train), lastStation), routeGap(lastStation, routeOf(train))) > .85);
+    }
+    function removeExpress() {
+      const toTerminal = train => Math.min(routeGap(0, routeOf(train)), routeGap(lastStation, routeOf(train)));
+      const index = departingExpress ? expresses.indexOf(departingExpress) :
+        expresses.reduce((best, train, i) => toTerminal(train) < toTerminal(expresses[best]) ? i : best, 0);
+      const [train] = expresses.splice(index, 1);
+      departingExpress = null;
+      // Express indices in the remaining trains' wait lists shift after a removal.
+      locals.forEach(normal => {
+        normal.waitFor = normal.waitFor
+          .filter(wait => wait.index !== index)
+          .map(wait => wait.index > index ? { ...wait, index: wait.index - 1 } : wait);
+      });
+      train.visual.icon.remove();
+      train.visual.future.remove();
+      if (train.history.at(-1).time < clock) train.history.push({ time: clock, route: routeOf(train) });
+      if (train.history[0].time < clock) retiredTraces.push(train);
+      else train.visual.past.remove();
+    }
+    const expressCount = document.getElementById('expressCount');
+    const expressMinus = document.getElementById('expressMinus');
+    const expressPlus = document.getElementById('expressPlus');
+    function canIncreaseExpresses() {
+      return desiredExpresses < MAX_EXPRESSES && expresses.length === desiredExpresses && !departingExpress;
+    }
+    function updateFleetControls() {
+      expressCount.textContent = desiredExpresses;
+      expressCount.title = `${expresses.length}台運行中${expresses.length === desiredExpresses ? '' : '・増車待ち'}`;
+      expressMinus.disabled = desiredExpresses === 0;
+      expressPlus.disabled = !canIncreaseExpresses();
+    }
+    function reconcileExpresses(requestChanged = false) {
+      // A departure signal can be followed by a stop behind another train.
+      if (departingExpress && (departingExpress.progress > 0 || !isTerminal(departingExpress.step))) {
+        departingExpress = null;
+        updateFleetControls();
+      }
+      if (expresses.length < desiredExpresses && canSpawnExpress()) {
+        const maxRoute = expresses.reduce((maximum, train) => Math.max(maximum, routeOf(train)), lastStation);
+        const step = lastStation + Math.ceil((maxRoute - lastStation) / stops.length) * stops.length;
+        const train = trainAtOffset('express', 0);
+        train.step = step;
+        departingExpress = registerTrain(train, 'express');
+        expresses.push(departingExpress);
+        requestChanged = true;
+      }
+      if (requestChanged) {
+        refreshExpressPlan();
+        updateFleetControls();
+      }
+    }
+    function changeExpressCount(change) {
+      if (change > 0 && !canIncreaseExpresses()) return;
+      const next = Math.max(0, Math.min(MAX_EXPRESSES, desiredExpresses + change));
+      if (next === desiredExpresses) return;
+      desiredExpresses = next;
+      if (next < expresses.length) removeExpress();
+      reconcileExpresses(true);
+      drawDiagram(); render();
+    }
+    expressMinus.addEventListener('click', () => changeExpressCount(-1));
+    expressPlus.addEventListener('click', () => changeExpressCount(1));
+
+    function trimDiagramHistory() {
+      const cutoff = clock - (windowSeconds + 1) * msPerDiagramMinute;
+      for (const train of [...expresses,...locals,...retiredTraces])
+        while (train.history.length > 2 && train.history[1].time < cutoff) train.history.shift();
+      while (eventHistory.length && eventHistory[0].time < cutoff) eventHistory.shift();
+      for (const train of [...retiredTraces]) if (train.history.at(-1)?.time < cutoff) {
+        train.visual.past.remove();
+        retiredTraces.splice(retiredTraces.indexOf(train),1);
+      }
+    }
+    const diagramStartMinutes = 12 * 60;
+    function timeLabel(seconds) {
+      // Each operating second advances the displayed clock by one minute.
+      const totalMinutes = diagramStartMinutes + Math.floor(seconds);
+      const minuteOfDay = totalMinutes % (24 * 60);
+      if (minuteOfDay === 0) return '24:00';
+      return `${String(Math.floor(minuteOfDay / 60)).padStart(2,'0')}:${String(minuteOfDay % 60).padStart(2,'0')}`;
+    }
+
+    function drawDiagram() {
+      const seconds = clock / msPerDiagramMinute;
+      const start = Math.max(0, seconds - windowSeconds / 2);
+      const x = s => plotLeft + (s - start) / windowSeconds * (plotRight - plotLeft);
+      const y = station => plotTop + station * stationGap;
+      const rightTime = start + windowSeconds;
+      let grid = '';
+      // Anchor each band to the displayed hour as the diagram scrolls.
+      const firstHour = Math.floor((diagramStartMinutes + start) / 60);
+      for (let hour = firstHour; hour * 60 < diagramStartMinutes + rightTime; hour++) {
+        const boundary = hour * 60 - diagramStartMinutes;
+        const left = x(Math.max(start, boundary));
+        const right = x(Math.min(rightTime, boundary + 60));
+        const fill = hour % 2 === 0 ? '#ffffff' : '#edf2ed';
+        grid += `<rect x="${left}" y="26" width="${right - left}" height="307" fill="${fill}"/>`;
+      }
+      for (let i = 0; i < names.length; i++) {
+        grid += `<line x1="${plotLeft}" y1="${y(i)}" x2="${plotRight}" y2="${y(i)}" stroke="#bfcbbd"/>`;
+        grid += `<text x="14" y="${y(i)+4}" font-size="11" fill="#627269">${String(i+1).padStart(2,'0')}</text>`;
+        grid += `<text x="114" y="${y(i)+5}" text-anchor="end" font-size="15" font-weight="650" fill="#233931">${names[i]}</text>`;
+      }
+      const labelInterval = [5,10,15,20,30].find(n => (plotRight - plotLeft) * n / windowSeconds >= 48) || 30;
+      const minorInterval = labelInterval === 5 ? 1 : 5;
+      for (let s = Math.ceil(start / minorInterval) * minorInterval; s <= rightTime; s += minorInterval) {
+        const major = s % labelInterval === 0, px = x(s);
+        grid += `<line x1="${px}" y1="26" x2="${px}" y2="333" stroke="${major ? '#b5c3b3' : '#e0e6dc'}"/>`;
+        if (major) grid += `<text x="${px}" y="352" text-anchor="middle" font-size="12" fill="#627269">${timeLabel(s)}</text>`;
+      }
+      diagramGrid.innerHTML = grid;
+      const makePath = samples => samples.map(({ time, route }, index) => {
+        const step = Math.floor(route);
+        const position = stationPosition(step, route - step);
+        return `${index ? 'L' : 'M'}${x(time / msPerDiagramMinute).toFixed(2)} ${y(position).toFixed(2)}`;
+      }).join(' ');
+      const active = [...locals, ...expresses];
+      const current = active.map(train => ({ time: clock, route: routeOf(train) }));
+      const future = current.map(sample => [sample]);
+      // Forecast copies need independent wait lists so predicted passes cannot affect live trains.
+      const forecastLocals = locals.map(local => ({ ...local, waitFor: local.waitFor.map(wait => ({ ...wait })) }));
+      const forecastExpresses = expresses.map(rapid => ({ ...rapid }));
+      const forecastEvents = [];
+      const forecastEnd = rightTime * msPerDiagramMinute;
+      const appendForecast = (time, trains) => {
+        trains.forEach((train, i) => future[i].push({ time, route: routeOf(train) }));
+      };
+      advanceSimulation(forecastLocals, forecastExpresses, forecastEnd - clock, forecastEnd,
+        appendForecast, event => forecastEvents.push(event));
+      appendForecast(forecastEnd, [...forecastLocals, ...forecastExpresses]);
+
+      active.forEach((train, i) => {
+        train.visual.past.setAttribute('d', makePath([...train.history, current[i]]));
+        train.visual.future.setAttribute('d', makePath(future[i]));
+      });
+      retiredTraces.forEach(train => train.visual.past.setAttribute('d', makePath(train.history)));
+      diagramEvents.innerHTML = [...eventHistory, ...forecastEvents]
+        .filter(event => event.time / msPerDiagramMinute >= start && event.time / msPerDiagramMinute <= rightTime)
+        .map(event => `<text x="${x(event.time / msPerDiagramMinute)}" y="${y(event.station) - 7}" text-anchor="middle" font-size="17" opacity="${event.time > clock ? '.8' : '1'}">${eventStyles[event.type].emoji}</text>`).join('');
+      const currentX = x(seconds);
+      pastRect.setAttribute('width', Math.max(0, currentX - plotLeft));
+      futureRect.setAttribute('x', currentX); futureRect.setAttribute('width', Math.max(0, plotRight - currentX));
+      nowLine.setAttribute('x1', currentX); nowLine.setAttribute('x2', currentX);
+      nowDot.setAttribute('cx', currentX);
+      nowDot.setAttribute('cy', y(trainPosition(locals[0]).position));
+      nowLabel.setAttribute('x', Math.max(plotLeft + 16, Math.min(plotRight - 16, currentX)));
+    }
+    const routeArea = document.querySelector('.route-area');
+    function recordTrainEvent(event) {
+      eventHistory.push(event);
+      showTrainEvent(event);
+    }
+    function eventAnchor({ station, direction, track }) {
+      if (track) return { x: track.x, y: track.y - 24 };
+      const x = stationXs[station];
+      const up = direction === 'up';
+      const y = (up ? 82 : 190) + (up ? -21 : 21) * branchAmount(x, station);
+      return { x, y };
+    }
+    function showTrainEvent(event) {
+      const effect = document.createElement('div');
+      const { type } = event;
+      const { label, emoji } = eventStyles[type];
+      const { x: anchorX, y: anchorY } = eventAnchor(event);
+      effect.className = 'overtake-effect ' + type;
+      effect.setAttribute('aria-hidden', 'true');
+      effect.style.left = `${anchorX / 10}%`;
+      effect.style.top = `${anchorY / 280 * 100}%`;
+      const caption = document.createElement('span');
+      caption.className = 'overtake-caption';
+      caption.textContent = label;
+      effect.appendChild(caption);
+      if (!reducedMotion.matches) {
+        for (let i = 0; i < 6; i++) {
+          const spark = document.createElement('span');
+          spark.className = type === 'pass' ? 'overtake-spark twinkle' : 'overtake-spark';
+          spark.textContent = emoji;
+          if (type === 'wait') {
+            spark.style.left = `${(i - 2.5) * 17}px`;
+            spark.style.setProperty('--sway', `${6 + i % 3 * 2}px`);
+            spark.style.setProperty('--sway-time', `${420 + i % 3 * 55}ms`);
+            spark.style.setProperty('--delay', `${[90, 180, 0, 135, 45, 210][i]}ms`);
+            spark.style.setProperty('--drop', `${[45, 57, 49, 61, 53, 43][i]}px`);
+          } else if (type === 'transfer') {
+            const angle = i / 6 * Math.PI * 2;
+            spark.style.setProperty('--dx', `${Math.cos(angle) * 60}px`);
+            spark.style.setProperty('--dy', `${Math.sin(angle) * 42 - 5}px`);
+            spark.style.setProperty('--turn', `${i % 2 ? 720 : -720}deg`);
+          } else {
+            const spread = [-62, -42, -20, 20, 42, 62][i];
+            const peakY = [-26, -40, -48, -45, -37, -24][i];
+            spark.style.setProperty('--spark-path', `path("M 0 0 Q ${spread * .35} ${peakY} ${spread} ${peakY}")`);
+            spark.style.animationDelay = `${i % 3 * 30}ms`;
+          }
+          effect.appendChild(spark);
+        }
+      }
+      routeArea.appendChild(effect);
+      window.setTimeout(() => effect.remove(), 1650);
+    }
+
+    function positionFleet(fleet) {
+      const lights = new Set();
+      for (const train of fleet) {
+        const current = trainPosition(train);
+        const track = trackPosition(current, train.kind === 'local');
+        train.visual.icon.style.left = `${track.x / 10}%`;
+        train.visual.icon.style.top = `${track.y / 280 * 100}%`;
+        if (current.dwelling) lights.add(`${current.station}:${track.y < 136 ? 'up' : 'down'}`);
+      }
+      return lights;
+    }
+    function render() {
+      const localLights = positionFleet(locals);
+      const expressLights = positionFleet(expresses);
+      const lightKey = `${[...localLights].sort().join(',')}|${[...expressLights].sort().join(',')}`;
+      if (lightKey !== lastPlatformLights) {
+        platformSides.forEach((sides, index) => {
+          for (const direction of ['up', 'down']) {
+            const key = `${index}:${direction}`;
+            const extra = direction === 'up' ? sides.extraUp : sides.extraDown;
+            for (const side of [sides[direction], extra]) {
+              side.classList.toggle('local-lit', localLights.has(key));
+              side.classList.toggle('express-lit', expressLights.has(key));
+            }
+          }
+        });
+        lastPlatformLights = lightKey;
+      }
+      toggle.textContent = playing ? 'Ⅱ 一時停止' : '▶ 運転再開';
+    }
+
+    function frame(now) {
+      if (last === null) last = now;
+      const delta = Math.min(100, now - last);
+      last = now;
+      if (playing) {
+        const increment = delta * (msPerDiagramMinute / 1000) * speeds[speedIndex];
+        clock += increment;
+        advanceSimulation(locals, expresses, increment, clock, (time, trains) => {
+          for (const train of trains) train.history.push({ time, route: routeOf(train) });
+        }, recordTrainEvent);
+        if (expresses.some(train => train.misses >= 2))
+          refreshExpressPlan(expressPlan.cycle * 1.06);
+        reconcileExpresses();
+        trimDiagramHistory();
+        render();
+        if (now - lastDiagram >= 100) { drawDiagram(); lastDiagram = now; }
+      }
+      requestAnimationFrame(frame);
+    }
+    toggle.addEventListener('click', () => { playing = !playing; last = null; render(); });
+    document.addEventListener('visibilitychange', () => { last = null; });
+    function resizeDiagram(width) {
+      if (plotRight === width - 24) return;
+      plotRight = width - 24;
+      diagramSvg.setAttribute('viewBox', `0 0 ${width} 362`);
+      plotRect.setAttribute('width', plotRight - plotLeft);
+      drawDiagram();
+    }
+    const mapViewport = document.getElementById('scroll');
+    const routeMap = document.getElementById('routeMap');
+    const diagramCanvas = document.getElementById('diagramCanvas');
+    let lastFitWidth = 0, lastFitHeight = 0;
+    // Each local follows its own two-minute timetable from its initial position.
+    locals.forEach(train => {
+      train.referenceDue = clock + timeToReference(train);
+    });
+    refreshExpressPlan();
+    updateFleetControls();
+
+    function fitBoards() {
+      const width = mapViewport.clientWidth;
+      const height = Math.round(parseFloat(getComputedStyle(routeArea).height));
+      if (!width || !height || (width === lastFitWidth && height === lastFitHeight)) return;
+      lastFitWidth = width; lastFitHeight = height;
+      const baseWidth = Math.max(1100, width);
+      const scale = width / baseWidth;
+      for (const canvas of [routeMap, diagramCanvas]) {
+        canvas.style.width = `${baseWidth}px`;
+        canvas.style.zoom = String(scale);
+      }
+      drawTracks(baseWidth * 0.94, height);
+      resizeDiagram(baseWidth - 30);
+    }
+    fitBoards();
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fitBoards).observe(mapViewport);
+    else window.addEventListener('resize', fitBoards);
+    render();
+    drawDiagram();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
