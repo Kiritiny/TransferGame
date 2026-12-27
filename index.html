@@ -239,7 +239,7 @@
     const sectionTimes = Array(lastStation).fill(totalTravelTime / lastStation);
     const stationXs = [0,94,168,242,316,390,464,538,612,686,760,834,906,1000];
     const roundTripDistance = 2 * stationXs[lastStation];
-    const initialTypes = { '清流橋': 2, '緑ヶ丘': 2, '青葉通り': 3, '丘陵': 3 };
+    const initialTypes = { '清流橋': 2, '緑ヶ丘': 2, '丘陵': 3 };
     const stationTypes = names.map(name => initialTypes[name] || 1);
     let trackWidth = 1040;
     const leftCross = [0,0], rightCross = [0,0];
@@ -407,6 +407,9 @@
       const generated = randomStationNames();
       names.splice(0, names.length, ...generated.names);
       stationNameTypes.splice(0, stationNameTypes.length, ...generated.types);
+      // Station 06 starts as type 1 on both initial load and route regeneration.
+      stationTypes[5] = 1;
+      stationElements[5].className = 'station type-1';
       updateStationNames();
       updateRouteLayout();
       resetTrains();
