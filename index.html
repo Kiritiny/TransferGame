@@ -78,7 +78,9 @@
     .type-button{position:absolute;top:8px;transform:translateX(-50%);width:70px;height:28px;padding:1px;border:1px solid #aabbaa;border-radius:6px;background:#f9faf3;color:#345443;font-size:10px;font-weight:750;cursor:pointer;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:3px}
     .type-button svg{width:12px;height:12px;flex:none}
     .type-button:hover{background:#e3eddf}
-    .num{display:block;font-size:10px;color:#405b4a;letter-spacing:.12em;font-weight:750;margin-bottom:2px}
+    .num{display:flex;align-items:center;gap:2px;font-size:10px;color:#405b4a;letter-spacing:.12em;font-weight:750;margin-bottom:2px}
+    .station-name-icon{font-size:11px;line-height:1;letter-spacing:0}
+    .station-name-icon:empty{display:none}
     .station-name{display:block;font-size:13px;font-weight:750;letter-spacing:.01em}
     .stop-switch,.stop-fixed{position:absolute;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:2px;width:44px;height:20px;padding:1px;border:1px solid #b7c7b6;border-radius:12px;background:#edf1e8;color:#415b49;font-size:10px;font-weight:750;white-space:nowrap;z-index:2}
     .stop-switch{cursor:pointer}
@@ -109,10 +111,18 @@
     .btn:hover{background:#e9f0e5}.primary{background:var(--green);color:white;border-color:var(--green);min-width:112px}.primary:hover{background:var(--deep)}
     .speed-label{font-size:13px;color:var(--muted);font-weight:650}
     .speed-button{min-width:78px;display:flex;align-items:center;gap:8px}
+    .btn.route-action{background:#f8dedb;border-color:#dfaaa3;color:#853d36}
+    .btn.route-action:hover{background:#f2cbc5}
+    #newRoute{margin-right:12px}
+    .route-confirm{width:min(280px,calc(100% - 32px));padding:18px;border:1px solid #ccd5c7;border-radius:12px;background:var(--white);color:var(--ink);text-align:center;box-shadow:0 8px 24px #243d2826}
+    .route-confirm::backdrop{background:#23393155}
+    .route-confirm p{margin:0 0 14px;font-size:16px;font-weight:700}
+    .route-confirm form{display:flex;justify-content:center;gap:8px}
+    .route-confirm .btn{min-width:76px;min-height:36px;padding:7px 14px}
     .diagram{margin-top:20px}
     .diagram-scroll{background:#fffef9}
     .diagram-canvas{width:100%;padding:10px 15px}
-    #diagramSvg{display:block;width:100%;height:362px;font-family:inherit}
+    #diagramSvg{display:block;width:100%;height:398px;font-family:inherit}
     @media(max-width:650px){
       main{padding:8px 6px}
       .controls{padding:10px 12px}
@@ -133,7 +143,7 @@
       .station-name{font-size:12px}
       .controls{padding:10px 20px}
       .diagram{margin-top:14px}
-      #diagramSvg{height:clamp(230px,calc(100dvh - 372px),362px)}
+      #diagramSvg{height:clamp(253px,calc(110dvh - 409px),398px)}
     }
     @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}.overtake-caption{transform:translate(-50%,-110%)}.overtake-spark{display:none}}
   </style>
@@ -172,6 +182,7 @@
       </div></div>
       <div class="controls">
         <div class="buttons">
+          <button id="newRoute" class="btn route-action" type="button" aria-haspopup="dialog" aria-controls="newRouteDialog">新しい路線を生成</button>
           <button id="toggle" class="btn primary" type="button">Ⅱ 一時停止</button>
           <button class="btn speed-button" id="speed" type="button" aria-label="運転速度 1倍。クリックで2倍に変更"><span class="speed-label">運転速度</span><span id="speedValue">1 倍</span></button>
           <div class="fleet-control" role="group" aria-label="急行列車数">
@@ -190,11 +201,11 @@
     </section>
     <section class="board diagram" aria-label="運行ダイヤ">
       <div class="scroll diagram-scroll"><div class="diagram-canvas" id="diagramCanvas">
-        <svg id="diagramSvg" viewBox="0 0 1100 362" preserveAspectRatio="none" role="img" aria-label="縦軸が駅、横軸が運転経過時間の運行ダイヤ">
+        <svg id="diagramSvg" viewBox="0 0 1100 398" preserveAspectRatio="none" role="img" aria-label="縦軸が駅、横軸が運転経過時間の運行ダイヤ">
           <defs>
-            <clipPath id="plotClip"><rect id="plotRect" x="130" y="26" width="946" height="307"/></clipPath>
-            <clipPath id="pastClip"><rect id="pastRect" x="130" y="26" width="0" height="307"/></clipPath>
-            <clipPath id="futureClip"><rect id="futureRect" x="130" y="26" width="946" height="307"/></clipPath>
+            <clipPath id="plotClip"><rect id="plotRect" x="130" y="26" width="946" height="343"/></clipPath>
+            <clipPath id="pastClip"><rect id="pastRect" x="130" y="26" width="0" height="343"/></clipPath>
+            <clipPath id="futureClip"><rect id="futureRect" x="130" y="26" width="946" height="343"/></clipPath>
           </defs>
           <g id="diagramGrid"></g>
           <g clip-path="url(#plotClip)">
@@ -204,21 +215,120 @@
             <g id="expressFutureGroup" clip-path="url(#futureClip)" fill="none" stroke="#d88876" stroke-width="3" stroke-dasharray="7 5" stroke-linejoin="miter"></g>
             <g id="diagramEvents" aria-hidden="true"></g>
           </g>
-          <line id="nowLine" y1="26" y2="333" stroke="#b87325" stroke-width="2"/>
-          <circle id="nowDot" r="5" fill="#b87325" stroke="#fffef9" stroke-width="2"/>
+          <line id="nowLine" y1="26" y2="369" stroke="#b87325" stroke-width="2"/>
           <text id="nowLabel" y="17" text-anchor="middle" font-size="12" font-weight="700" fill="#945716">現在</text>
         </svg>
       </div></div>
     </section>
   </main>
+  <dialog id="newRouteDialog" class="route-confirm" aria-labelledby="newRouteQuestion">
+    <p id="newRouteQuestion">現在の路線は消去されます。<br>よろしいですか？</p>
+    <form method="dialog">
+      <button class="btn route-action" type="submit" value="yes">はい</button>
+      <button class="btn" type="submit" value="no">いいえ</button>
+    </form>
+  </dialog>
   <script>
     const names = ['青瀬','若葉台','桜小路','清流橋','川音町','青葉通り','花見公園','朝市前','水辺','緑ヶ丘','花野','丘陵','潮風浜','夕凪'];
+    const stationNameTypes = Array(names.length).fill('residential');
+    const stationNameIcons = { tourism: '🎉', school: '🏫', workplace: '🏢' };
     const lastStation = names.length - 1;
+    // At 1x, one real second advances the simulation by 500 milliseconds.
+    const msPerDiagramMinute = 500;
+    const totalTravelTime = 39 * msPerDiagramMinute;
+    const sectionTimes = Array(lastStation).fill(totalTravelTime / lastStation);
     const stationXs = [0,94,168,242,316,390,464,538,612,686,760,834,906,1000];
+    const roundTripDistance = 2 * stationXs[lastStation];
     const initialTypes = { '清流橋': 2, '緑ヶ丘': 2, '青葉通り': 3, '丘陵': 3 };
     const stationTypes = names.map(name => initialTypes[name] || 1);
     let trackWidth = 1040;
-    const leftCross = [30,64], rightCross = [936,970];
+    const leftCross = [0,0], rightCross = [0,0];
+
+    function shuffle(items) {
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      return items;
+    }
+
+    const nameRoots = [
+      '青瀬','青葉','若葉','若松','桜木','桜浜','清流','清川','清水','清瀬',
+      '川音','花見','花岡','花月','朝霧','朝日','朝野','水鏡','水谷','水島',
+      '水沢','潮風','潮見','夕凪','夕月','夕川','白浜','白鳥','星見','月見',
+      '春日','春野','春風','春川','小春','小波','松風','松川','松原','雪原',
+      '風見','海風','海辺','海森','千鳥','高瀬','高森','宮原','神楽','北野',
+      '北浜','南野','南原','東雲','西園','山吹','山野','山里','山瀬','山原',
+      '藤森','紫野','湖畔','鳥羽','鳥川','桃園','稲穂','紅葉','森下','森岡',
+      '森野','林間','林原','杉森','杉原','浜風','浜辺','浜野','浜岡','竹原',
+      '光川','鶴川','鴎浜','石原','岩川','玉川','田園','田島','里山','里浜',
+      '里川','谷原','谷野','本郷','本町','吉野','瑞穂','美浜','門座','本宿'
+    ];
+    const nameEndings = {
+      residential: ['山','台','町','橋','ヶ丘'],
+      tourism: ['公園','温泉','海岸','球場','神宮'],
+      school: ['学園','大学'],
+      workplace: ['市','中央','本町','新町']
+    };
+    function randomStationNames() {
+      const schoolCount = 1 + Math.floor(Math.random() * 2);
+      const workplaceCount = 2 + Math.floor(Math.random() * 2);
+      const residentialCount = names.length - 1 - schoolCount - workplaceCount;
+      const types = shuffle([
+        ...Array(residentialCount).fill('residential'),
+        'tourism',
+        ...Array(schoolCount).fill('school'),
+        ...Array(workplaceCount).fill('workplace')
+      ]);
+      const roots = shuffle(nameRoots.filter(root => !/(.)\1/u.test(root)));
+      const generatedNames = types.map((type, index) => {
+        const root = roots[index];
+        if (type === 'residential' && Math.random() < .5) return root;
+        const endings = type === 'residential' ? [...nameEndings.residential] : nameEndings[type];
+        // Keep the five residential endings equally likely when a join would repeat a kanji.
+        if (type === 'residential' && root === '里山') endings[endings.indexOf('山')] = '町';
+        if (type === 'residential' && root === '本町') endings[endings.indexOf('町')] = '山';
+        const validEndings = endings.filter(ending => !/(.)\1/u.test(root + ending));
+        return root + validEndings[Math.floor(Math.random() * validEndings.length)];
+      });
+      return { names: generatedNames, types };
+    }
+
+    function randomSectionTimes() {
+      const maximum = 4.5 * msPerDiagramMinute;
+      const minimums = Array.from({ length: lastStation }, (_, i) =>
+        (i === 0 || i === lastStation - 1 ? 3 : 2) * msPerDiagramMinute);
+      const times = Array(lastStation);
+      const order = shuffle(minimums.map((_, i) => i));
+      let remaining = totalTravelTime;
+      let remainingMinimum = minimums.reduce((sum, minimum) => sum + minimum, 0);
+      order.forEach((index, position) => {
+        remainingMinimum -= minimums[index];
+        const slotsLeft = lastStation - position - 1;
+        const low = Math.max(minimums[index], remaining - slotsLeft * maximum);
+        const high = Math.min(maximum, remaining - remainingMinimum);
+        const time = low + Math.floor(Math.random() * (high - low + 1));
+        times[index] = time;
+        remaining -= time;
+      });
+      return times;
+    }
+
+    function updateRouteLayout() {
+      let elapsed = 0;
+      stationXs[0] = 0;
+      sectionTimes.forEach((time, i) => {
+        elapsed += time;
+        stationXs[i + 1] = elapsed / totalTravelTime * 1000;
+      });
+      stationElements.forEach((station, i) => {
+        station.style.left = `${stationXs[i] / 10}%`;
+      });
+      Array.from(typeControls.children).forEach((button, i) => {
+        button.style.left = `${stationXs[i + 1] / 10}%`;
+      });
+      if (lastFitHeight) drawTracks(trackWidth, lastFitHeight);
+    }
 
     function branchGeometry(index) {
       const x = stationXs[index];
@@ -235,6 +345,17 @@
     const tracksSvg = document.getElementById('tracksSvg'), trackDrawing = document.getElementById('trackDrawing');
     function drawTracks(width, height) {
       trackWidth = width;
+      // Keep each crossover clear of the neighboring station's branch.
+      const unitsPerPixel = 1000 / width;
+      for (const [cross, neighbor, mirrored] of [[leftCross, 1, false], [rightCross, lastStation - 1, true]]) {
+        const gap = mirrored ? 1000 - stationXs[neighbor] : stationXs[neighbor];
+        const { extent } = branchGeometry(neighbor);
+        const end = Math.min(gap * .46, gap - extent - 16 * unitsPerPixel);
+        const span = Math.min(26 * unitsPerPixel, gap * .20, end * .58);
+        const start = end - span;
+        cross[0] = mirrored ? 1000 - end : start;
+        cross[1] = mirrored ? 1000 - start : end;
+      }
       tracksSvg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
       const x = value => value * width / 1000, y = value => value * height / 280;
       const segments = [
@@ -276,6 +397,26 @@
     const trainLayer = iconTemplates.local.parentElement;
     Object.values(iconTemplates).forEach(node => node.remove());
     const toggle = document.getElementById('toggle');
+    const newRouteDialog = document.getElementById('newRouteDialog');
+    document.getElementById('newRoute').addEventListener('click', () => {
+      newRouteDialog.returnValue = '';
+      newRouteDialog.showModal();
+    });
+    function generateRoute() {
+      sectionTimes.splice(0, sectionTimes.length, ...randomSectionTimes());
+      const generated = randomStationNames();
+      names.splice(0, names.length, ...generated.names);
+      stationNameTypes.splice(0, stationNameTypes.length, ...generated.types);
+      updateStationNames();
+      updateRouteLayout();
+      resetTrains();
+    }
+    newRouteDialog.addEventListener('close', () => {
+      if (newRouteDialog.returnValue !== 'yes') return;
+      generateRoute();
+      render();
+      drawDiagram();
+    });
     const speed = document.getElementById('speed');
     const speedValue = document.getElementById('speedValue');
     const speeds = [1, 2, 4, 8];
@@ -308,29 +449,37 @@
       el.className = `station type-${stationTypes[index]}` + (index === 0 || index === lastStation ? ' terminal' : '');
       el.style.left = `${stationXs[index] / 10}%`;
       el.dataset.index = index;
-      el.innerHTML = `<span class="platform" aria-hidden="true"><span class="platform-side up"></span><span class="platform-side down"></span></span><span class="extra-platform up" aria-hidden="true"></span><span class="extra-platform down" aria-hidden="true"></span><span class="local-track-label up" aria-hidden="true">普通</span><span class="local-track-label down" aria-hidden="true">普通</span><div class="station-info"><span class="num">${String(index + 1).padStart(2,'0')}</span><span class="station-name">${name}</span></div><div class="station-switches">${stationSwitches(index)}</div>`;
+      el.innerHTML = `<span class="platform" aria-hidden="true"><span class="platform-side up"></span><span class="platform-side down"></span></span><span class="extra-platform up" aria-hidden="true"></span><span class="extra-platform down" aria-hidden="true"></span><span class="local-track-label up" aria-hidden="true">普通</span><span class="local-track-label down" aria-hidden="true">普通</span><div class="station-info"><span class="num">${String(index + 1).padStart(2,'0')}<span class="station-name-icon" aria-hidden="true"></span></span><span class="station-name">${name}</span></div><div class="station-switches">${stationSwitches(index)}</div>`;
       stations.appendChild(el);
       return el;
     });
     const typeControls = document.getElementById('typeControls');
-    names.forEach((name, index) => {
+    function updateTypeLabel(index) {
+      const button = typeControls.children[index - 1];
+      button.querySelector('span').textContent = `タイプ${['','１','２','３'][stationTypes[index]]}`;
+      button.setAttribute('aria-label', `${names[index]}の駅タイプ ${stationTypes[index]}。クリックで切り替え`);
+      button.title = ['','共用ホーム','急行停車選択・普通停車','急行通過・普通停車'][stationTypes[index]];
+    }
+    function updateStationNames() {
+      stationElements.forEach((station, index) => {
+        station.querySelector('.station-name').textContent = names[index];
+        station.querySelector('.station-name-icon').textContent = stationNameIcons[stationNameTypes[index]] || '';
+        station.querySelector('.station-switches').innerHTML = stationSwitches(index);
+      });
+      for (let index = 1; index < lastStation; index++) updateTypeLabel(index);
+    }
+    names.forEach((_, index) => {
       if (index === 0 || index === lastStation) return;
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'type-button';
       button.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6A5.8 5.8 0 0 1 13 4.8L14 6M14 2.5V6h-3.5M13.5 10A5.8 5.8 0 0 1 3 11.2L2 10M2 13.5V10h3.5"/></svg><span></span>';
       button.style.left = `${stationXs[index] / 10}%`;
-      function updateLabel() {
-        button.querySelector('span').textContent = `タイプ${['','１','２','３'][stationTypes[index]]}`;
-        button.setAttribute('aria-label', `${name}の駅タイプ ${stationTypes[index]}。クリックで切り替え`);
-        button.title = ['','共用ホーム','急行停車選択・普通停車','急行通過・普通停車'][stationTypes[index]];
-      }
-      updateLabel();
       button.addEventListener('click', () => {
         stationTypes[index] = stationTypes[index] % 3 + 1;
         const el = stationElements[index];
         el.className = 'station type-' + stationTypes[index];
         el.querySelector('.station-switches').innerHTML = stationSwitches(index);
-        updateLabel();
+        updateTypeLabel(index);
         if (stationTypes[index] === 1) locals.forEach(local => {
           if (stops[local.step % stops.length] === index) local.waitFor = [];
         });
@@ -341,6 +490,7 @@
         drawDiagram(); render();
       });
       typeControls.appendChild(button);
+      updateTypeLabel(index);
     });
     stations.addEventListener('click', event => {
       const button = event.target.closest('.stop-switch');
@@ -361,16 +511,14 @@
       extraDown: el.querySelector('.extra-platform.down')
     }));
     let lastPlatformLights = '';
-    // Simulation time is measured in milliseconds. At 1x, one real second is one diagram minute.
-    const msPerDiagramMinute = 500;
-    const dwellTime = 550, travelTime = 1500, terminalDwell = 1000;
+    const dwellTime = 550, terminalDwell = 1000;
     const localCycle = 120 * msPerDiagramMinute;
     const stops = [
       ...Array.from({ length: names.length }, (_, i) => i),
       ...Array.from({ length: names.length - 2 }, (_, i) => lastStation - 1 - i)
     ];
     // Spread the time left after running and turning back over all intermediate stops.
-    const localDwell = (localCycle - stops.length * travelTime - 2 * terminalDwell) / (stops.length - 2);
+    const localDwell = (localCycle - 2 * totalTravelTime - 2 * terminalDwell) / (stops.length - 2);
     function isTerminal(step) {
       const station = stops[step % stops.length];
       return station === 0 || station === lastStation;
@@ -392,8 +540,10 @@
       return expressStops[expressPlatformAt(step)][station];
     }
     function sectionTime(kind, step) {
-      if (kind === 'local') return travelTime;
-      return expressStopsAt(step) && expressStopsAt(step + 1) ? travelTime : travelTime / 1.3;
+      const from = stops[step % stops.length], to = stops[(step + 1) % stops.length];
+      const time = sectionTimes[Math.min(from, to)];
+      if (kind === 'local') return time;
+      return expressStopsAt(step) && expressStopsAt(step + 1) ? time : time / 1.3;
     }
     let clock = 0, playing = !reducedMotion.matches, last = null, lastDiagram = -Infinity;
     function stationPosition(step, progress) {
@@ -441,9 +591,9 @@
       express: [document.getElementById('expressPastGroup'), document.getElementById('expressFutureGroup')]
     };
     const pastRect = document.getElementById('pastRect'), futureRect = document.getElementById('futureRect');
-    const nowLine = document.getElementById('nowLine'), nowDot = document.getElementById('nowDot'), nowLabel = document.getElementById('nowLabel');
+    const nowLine = document.getElementById('nowLine'), nowLabel = document.getElementById('nowLabel');
     const diagramSvg = document.getElementById('diagramSvg'), plotRect = document.getElementById('plotRect');
-    const plotLeft = 130, plotTop = 38, stationGap = (321 - plotTop) / lastStation;
+    const plotLeft = 130, plotTop = 38, plotBottom = 357;
     let plotRight = 1076;
 
     function expressCycleTime() {
@@ -461,7 +611,7 @@
         // Snap round-off at station boundaries to the start of the next stop.
         if (offset < dwell + runTime - 1e-8) {
           const dwelling = offset < dwell;
-          const train = { step, phase: dwelling ? 'dwell' : 'travel', elapsed: dwelling ? offset : 0,
+          const train = { step, phase: dwelling ? 'dwell' : 'travel', elapsed: dwelling ? offset : 0, speedFactor: 1,
             runTime, progress: dwelling ? 0 : (offset - dwell) / runTime, velocity: dwelling ? 0 : 1 / runTime };
           if (kind === 'local') return { ...train, waitFor: [] };
           return train;
@@ -472,12 +622,11 @@
     }
     const referenceStation = kind => kind === 'local' ? 0 : lastStation;
     const initialExpressCount = 2;
-    const expresses = Array.from({ length: initialExpressCount }, (_, i) =>
-      trainAtOffset('express', i * expressCycleTime() / initialExpressCount));
+    const expresses = [];
     const LOCAL_COUNT = 6, MAX_EXPRESSES = 6;
-    const locals = Array.from({ length: LOCAL_COUNT }, (_, i) => trainAtOffset('local', i * localCycle / LOCAL_COUNT));
+    const locals = [];
     const minDwell = 400, maxDwell = 850;
-    let desiredExpresses = expresses.length;
+    let desiredExpresses = initialExpressCount;
     let departingExpress = null;
     let expressPlan;
     const retiredTraces = [];
@@ -502,8 +651,6 @@
       train.visual = { icon, past: paths[0], future: paths[1] };
       return train;
     }
-    locals.forEach(train => registerTrain(train, 'local'));
-    expresses.forEach(train => registerTrain(train, 'express'));
     function releaseExpressAt(index, direction = null) {
       expresses.forEach(rapid => {
         if (rapid.phase !== 'dwell' || stops[rapid.step % stops.length] !== index ||
@@ -527,6 +674,21 @@
     function routeGap(ahead, behind) {
       return ((ahead - behind) % stops.length + stops.length) % stops.length;
     }
+    function sectionDistance(step) {
+      const index = (step % stops.length + stops.length) % stops.length;
+      const from = stops[index], to = stops[(index + 1) % stops.length];
+      return Math.abs(stationXs[to] - stationXs[from]);
+    }
+    function physicalRouteOf(train) {
+      const index = train.step % stops.length;
+      const from = stops[index], to = stops[(index + 1) % stops.length];
+      const x = stationXs[from] + (stationXs[to] - stationXs[from]) * train.progress;
+      return Math.floor(train.step / stops.length) * roundTripDistance +
+        (to > from ? x : roundTripDistance - x);
+    }
+    function physicalRouteGap(ahead, behind) {
+      return ((ahead - behind) % roundTripDistance + roundTripDistance) % roundTripDistance;
+    }
 
     function nominalExpressCycle() {
       const total = expressCycleTime();
@@ -542,7 +704,7 @@
       step++;
       while (stops[step % stops.length] !== referenceStation(kind)) {
         time += scheduledDwell(step, kind);
-        time += kind === 'express' ? sectionTime(kind, step) : train.runTime;
+        time += sectionTime(kind, step) / train.speedFactor;
         step++;
       }
       return time + terminalDwell;
@@ -576,8 +738,9 @@
         const delay = Math.max(0, now - train.referenceDue);
         if (train.kind === 'local') {
           // Keep the original departure slots. Recover up to 10% extra speed per round trip.
-          const correction = delay / stops.length;
-          train.runTime = Math.max(travelTime / 1.1, travelTime - correction);
+          const runningTime = 2 * totalTravelTime;
+          train.speedFactor = runningTime / Math.max(runningTime / 1.1, runningTime - delay);
+          train.runTime = sectionTime('local', train.step) / train.speedFactor;
           train.referenceDue += localCycle;
         } else {
           const tolerance = Math.max(100, expressPlan.interval * .015);
@@ -611,7 +774,8 @@
     }
 
     function advanceSimulation(normals, rapids, amount, endTime, onSample = null, onTrainEvent = null) {
-      const minGap = 0.6, clearance = 0.65, epsilon = 1e-8;
+      // stationXs spans 1000 units in each direction; keep 30 units between train centers.
+      const minDistance = 30, overtakeReleaseDistance = 45, epsilon = 1e-8;
       const trains = [...normals, ...rapids], localCount = normals.length;
       let remaining = amount;
       const emit = () => onSample?.(endTime - remaining, trains);
@@ -632,18 +796,20 @@
         for (const normal of normals) {
           if (normal.phase !== 'dwell') continue;
           const station = stops[normal.step % stops.length];
-          normal.waitFor = normal.waitFor.filter(wait => routeOf(rapids[wait.index]) < wait.clearAt - epsilon);
+          normal.waitFor = normal.waitFor.filter(wait => physicalRouteOf(rapids[wait.index]) < wait.clearAtDistance - epsilon);
           if (stationTypes[station] !== 1) rapids.forEach((rapid, index) => {
             const behind = routeGap(routeOf(normal), routeOf(rapid));
             if (behind <= 1 + epsilon && !normal.waitFor.some(wait => wait.index === index)) {
               const crossAt = routeOf(rapid) + behind;
-              normal.waitFor.push({ index, crossAt, clearAt: crossAt + clearance, shown: false });
+              const clearAtDistance = physicalRouteOf({ step: Math.round(crossAt), progress: 0 }) + overtakeReleaseDistance;
+              normal.waitFor.push({ index, crossAt, clearAtDistance, shown: false });
               emit();
             }
           });
           // At either terminal the local waits for the express to clear the departure gap.
           const awaitingExpress = isTerminal(normal.step) && rapids.some(rapid =>
-            stops[rapid.step % stops.length] === station && rapid.progress < minGap - epsilon);
+            stops[rapid.step % stops.length] === station &&
+            rapid.progress * sectionDistance(rapid.step) < minDistance - epsilon);
           if (!awaitingExpress && normal.elapsed >= normal.dwellTarget - epsilon && normal.waitFor.length === 0) {
             finishDwell(normal, now);
             emit();
@@ -659,28 +825,32 @@
         }
         const routes = trains.map(routeOf);
         const velocities = trains.map(train => train.phase === 'travel' ? 1 / train.runTime : 0);
+        const physicalRoutes = trains.map(physicalRouteOf);
+        const sectionDistances = trains.map(train => sectionDistance(train.step));
         const pairs = [];
         for (let i = 0; i < trains.length; i++) for (let j = 0; j < trains.length; j++) {
           if (i === j) continue;
-          const gap = routeGap(routes[j], routes[i]), different = (i < localCount) !== (j < localCount);
+          const stationGap = routeGap(routes[j], routes[i]);
+          const gap = physicalRouteGap(physicalRoutes[j], physicalRoutes[i]);
+          const different = (i < localCount) !== (j < localCount);
           // The two terminal platforms have independent arrivals and a shared departure route.
           const terminalPlatform = different && isTerminal(trains[j].step) && trains[j].phase === 'dwell';
-          if (terminalPlatform && gap > epsilon && gap <= 1 + epsilon) continue;
-          if (gap <= epsilon) {
+          if (terminalPlatform && stationGap > epsilon && stationGap <= 1 + epsilon) continue;
+          if (stationGap <= epsilon) {
             if (!different && i < j) continue;
             if (different && isTerminal(trains[i].step) && i >= localCount) continue;
             if (different && !isTerminal(trains[i].step) && i < localCount) continue;
           }
           const leaderStation = stops[trains[j].step % stops.length];
           const canPass = different && trains[j].phase === 'dwell' && stationTypes[leaderStation] !== 1;
-          if (canPass && gap <= 1 + epsilon) continue;
-          pairs.push({ i, j, gap, target: canPass ? 1 : minGap });
+          if (canPass && stationGap <= 1 + epsilon) continue;
+          pairs.push({ i, j, gap, target: canPass ? sectionDistance(trains[j].step - 1) : minDistance });
         }
         for (let pass = 0; pass < trains.length + 1; pass++) {
           let changed = false;
           for (const { i, j, gap } of pairs) {
-            if (gap > minGap + epsilon) continue;
-            const cap = gap < minGap - epsilon ? 0 : velocities[j];
+            if (gap > minDistance + epsilon) continue;
+            const cap = gap < minDistance - epsilon ? 0 : velocities[j] * sectionDistances[j] / sectionDistances[i];
             if (velocities[i] > cap) { velocities[i] = cap; changed = true; }
           }
           if (!changed) break;
@@ -691,7 +861,7 @@
           // Only a moving express brought to a halt by a local triggers a wait.
           if (onTrainEvent && i >= localCount && train.phase === 'travel' &&
               train.velocity > 0 && velocities[i] === 0 &&
-              pairs.some(pair => pair.i === i && pair.j < localCount && pair.gap <= minGap + epsilon)) {
+              pairs.some(pair => pair.i === i && pair.j < localCount && pair.gap <= minDistance + epsilon)) {
             const position = trainPosition(train);
             onTrainEvent({ type: 'wait', time: now, station: position.position, track: trackPosition(position) });
           }
@@ -710,15 +880,17 @@
           const velocity = velocities[localCount + wait.index];
           if (velocity <= 0) continue;
           const rapidRoute = routes[localCount + wait.index];
-          limit(Math.max(0, (wait.clearAt - rapidRoute) / velocity));
+          const rapidDistance = physicalRoutes[localCount + wait.index];
+          limit(Math.max(0, (wait.clearAtDistance - rapidDistance) / (velocity * sectionDistances[localCount + wait.index])));
           const toCross = (wait.crossAt - rapidRoute) / velocity;
           if (!wait.shown && toCross > epsilon) limit(toCross);
         }
         for (const { i, j, gap, target } of pairs) {
-          if (gap > target + epsilon && velocities[i] > velocities[j])
-            limit((gap - target) / (velocities[i] - velocities[j]));
-          if (gap < minGap - epsilon && velocities[j] > velocities[i])
-            limit((minGap - gap) / (velocities[j] - velocities[i]));
+          const approach = velocities[i] * sectionDistances[i] - velocities[j] * sectionDistances[j];
+          if (gap > target + epsilon && approach > 0)
+            limit((gap - target) / approach);
+          if (gap < minDistance - epsilon && approach < 0)
+            limit((minDistance - gap) / -approach);
         }
         trains.forEach((train, i) => {
           if (train.phase === 'travel') train.progress += velocities[i] * dt;
@@ -730,7 +902,7 @@
           if (train.phase !== 'travel' || train.progress < 1 - 1e-12) return;
           train.step++;
           train.progress = 0;
-          if (i >= localCount) train.runTime = sectionTime('express', train.step);
+          train.runTime = sectionTime(train.kind, train.step) / train.speedFactor;
           if (i < localCount || expressStopsAt(train.step)) {
             train.phase = 'dwell';
             train.elapsed = 0;
@@ -830,7 +1002,16 @@
       const seconds = clock / msPerDiagramMinute;
       const start = Math.max(0, seconds - windowSeconds / 2);
       const x = s => plotLeft + (s - start) / windowSeconds * (plotRight - plotLeft);
-      const y = station => plotTop + station * stationGap;
+      let elapsedTravel = 0;
+      const stationYs = [plotTop];
+      sectionTimes.forEach(time => {
+        elapsedTravel += time;
+        stationYs.push(plotTop + elapsedTravel / totalTravelTime * (plotBottom - plotTop));
+      });
+      const y = station => {
+        const index = Math.min(lastStation - 1, Math.floor(station));
+        return stationYs[index] + (station - index) * (stationYs[index + 1] - stationYs[index]);
+      };
       const rightTime = start + windowSeconds;
       let grid = '';
       // Anchor each band to the displayed hour as the diagram scrolls.
@@ -840,19 +1021,21 @@
         const left = x(Math.max(start, boundary));
         const right = x(Math.min(rightTime, boundary + 60));
         const fill = hour % 2 === 0 ? '#ffffff' : '#edf2ed';
-        grid += `<rect x="${left}" y="26" width="${right - left}" height="307" fill="${fill}"/>`;
+        grid += `<rect x="${left}" y="26" width="${right - left}" height="343" fill="${fill}"/>`;
       }
       for (let i = 0; i < names.length; i++) {
         grid += `<line x1="${plotLeft}" y1="${y(i)}" x2="${plotRight}" y2="${y(i)}" stroke="#bfcbbd"/>`;
         grid += `<text x="14" y="${y(i)+4}" font-size="11" fill="#627269">${String(i+1).padStart(2,'0')}</text>`;
-        grid += `<text x="114" y="${y(i)+5}" text-anchor="end" font-size="15" font-weight="650" fill="#233931">${names[i]}</text>`;
+        if (stationNameIcons[stationNameTypes[i]])
+          grid += `<text x="34" y="${y(i)+4}" font-size="13">${stationNameIcons[stationNameTypes[i]]}</text>`;
+        grid += `<text x="114" y="${y(i)+5}" text-anchor="end" font-size="14" font-weight="650" fill="#233931">${names[i]}</text>`;
       }
       const labelInterval = [5,10,15,20,30].find(n => (plotRight - plotLeft) * n / windowSeconds >= 48) || 30;
       const minorInterval = labelInterval === 5 ? 1 : 5;
       for (let s = Math.ceil(start / minorInterval) * minorInterval; s <= rightTime; s += minorInterval) {
         const major = s % labelInterval === 0, px = x(s);
-        grid += `<line x1="${px}" y1="26" x2="${px}" y2="333" stroke="${major ? '#b5c3b3' : '#e0e6dc'}"/>`;
-        if (major) grid += `<text x="${px}" y="352" text-anchor="middle" font-size="12" fill="#627269">${timeLabel(s)}</text>`;
+        grid += `<line x1="${px}" y1="26" x2="${px}" y2="369" stroke="${major ? '#b5c3b3' : '#e0e6dc'}"/>`;
+        if (major) grid += `<text x="${px}" y="388" text-anchor="middle" font-size="12" fill="#627269">${timeLabel(s)}</text>`;
       }
       diagramGrid.innerHTML = grid;
       const makePath = samples => samples.map(({ time, route }, index) => {
@@ -887,8 +1070,6 @@
       pastRect.setAttribute('width', Math.max(0, currentX - plotLeft));
       futureRect.setAttribute('x', currentX); futureRect.setAttribute('width', Math.max(0, plotRight - currentX));
       nowLine.setAttribute('x1', currentX); nowLine.setAttribute('x2', currentX);
-      nowDot.setAttribute('cx', currentX);
-      nowDot.setAttribute('cy', y(trainPosition(locals[0]).position));
       nowLabel.setAttribute('x', Math.max(plotLeft + 16, Math.min(plotRight - 16, currentX)));
     }
     const routeArea = document.querySelector('.route-area');
@@ -1000,7 +1181,7 @@
     function resizeDiagram(width) {
       if (plotRight === width - 24) return;
       plotRight = width - 24;
-      diagramSvg.setAttribute('viewBox', `0 0 ${width} 362`);
+      diagramSvg.setAttribute('viewBox', `0 0 ${width} 398`);
       plotRect.setAttribute('width', plotRight - plotLeft);
       drawDiagram();
     }
@@ -1008,12 +1189,32 @@
     const routeMap = document.getElementById('routeMap');
     const diagramCanvas = document.getElementById('diagramCanvas');
     let lastFitWidth = 0, lastFitHeight = 0;
-    // Each local follows its own two-minute timetable from its initial position.
-    locals.forEach(train => {
-      train.referenceDue = clock + timeToReference(train);
-    });
-    refreshExpressPlan();
-    updateFleetControls();
+    function resetTrains() {
+      for (const train of [...locals, ...expresses, ...retiredTraces])
+        for (const element of Object.values(train.visual)) element.remove();
+      locals.length = 0;
+      expresses.length = 0;
+      retiredTraces.length = 0;
+      eventHistory.length = 0;
+      routeArea.querySelectorAll('.overtake-effect').forEach(effect => effect.remove());
+      clock = 0;
+      last = null;
+      lastDiagram = -Infinity;
+      lastPlatformLights = '';
+      nextTrainId = 1;
+      departingExpress = null;
+      desiredExpresses = initialExpressCount;
+      for (let i = 0; i < LOCAL_COUNT; i++) {
+        const train = registerTrain(trainAtOffset('local', i * localCycle / LOCAL_COUNT), 'local');
+        train.referenceDue = timeToReference(train);
+        locals.push(train);
+      }
+      for (let i = 0; i < initialExpressCount; i++)
+        expresses.push(registerTrain(trainAtOffset('express', i * expressCycleTime() / initialExpressCount), 'express'));
+      refreshExpressPlan();
+      updateFleetControls();
+    }
+    generateRoute();
 
     function fitBoards() {
       const width = mapViewport.clientWidth;
