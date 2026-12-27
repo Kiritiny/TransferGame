@@ -144,11 +144,6 @@
       .station-name{font-size:12px}
       .controls{padding:10px 20px}
       .diagram{margin-top:14px}
-      #diagramSvg{height:clamp(253px,calc(110dvh - 409px),398px)}
-    }
-    @media (orientation:landscape) and (pointer:coarse) and (max-height:500px){
-      /* Match the SVG viewBox height before the canvas scales to the screen width. */
-      #diagramSvg{height:398px}
     }
     @media (max-width:650px) and (orientation:portrait) and (pointer:coarse),
            (max-height:500px) and (orientation:landscape) and (pointer:coarse){
