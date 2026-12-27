@@ -150,7 +150,8 @@
       /* Match the SVG viewBox height before the canvas scales to the screen width. */
       #diagramSvg{height:398px}
     }
-    @media (max-width:650px) and (orientation:portrait) and (pointer:coarse){
+    @media (max-width:650px) and (orientation:portrait) and (pointer:coarse),
+           (max-height:500px) and (orientation:landscape) and (pointer:coarse){
       #scroll{height:var(--map-height)}
       #routeMap{
         -webkit-text-size-adjust:none;
@@ -1241,7 +1242,10 @@
     }
     generateRoute();
 
-    const portraitPhone = window.matchMedia('(max-width:650px) and (orientation:portrait) and (pointer:coarse)');
+    const phoneMap = window.matchMedia(
+      '(max-width:650px) and (orientation:portrait) and (pointer:coarse), ' +
+      '(max-height:500px) and (orientation:landscape) and (pointer:coarse)'
+    );
     function fitBoards() {
       const width = mapViewport.clientWidth;
       const height = Math.round(parseFloat(getComputedStyle(routeArea).height));
@@ -1252,14 +1256,14 @@
       routeMap.style.width = diagramCanvas.style.width = `${baseWidth}px`;
       diagramCanvas.style.zoom = String(scale);
       // Scale the whole map together so mobile Safari keeps labels inside their controls.
-      routeMap.style.zoom = portraitPhone.matches ? '1' : String(scale);
+      routeMap.style.zoom = phoneMap.matches ? '1' : String(scale);
       mapViewport.style.setProperty('--map-scale', scale);
       mapViewport.style.setProperty('--map-height', `${routeMap.offsetHeight * scale}px`);
       drawTracks(baseWidth * 0.94, height);
       resizeDiagram(baseWidth - 30);
     }
     fitBoards();
-    portraitPhone.addEventListener('change', () => {
+    phoneMap.addEventListener('change', () => {
       lastFitWidth = 0;
       fitBoards();
     });
