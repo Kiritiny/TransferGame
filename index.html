@@ -14,6 +14,7 @@
     .board{border:1px solid #ccd5c7;border-radius:22px;background:var(--white);overflow:hidden;box-shadow:0 8px 24px #243d2810}
     .board-legend{flex:1 1 0;margin-left:auto;display:flex;align-items:center;justify-content:flex-end;gap:6px 16px;flex-wrap:wrap;font-size:15px;color:#405449;line-height:1.5}
     .board-legend>span{white-space:nowrap}
+    .legend-form-icon{width:16px;height:16px;vertical-align:-3px;margin-right:5px;color:#345443}
     .legend-stop{color:#c43d32}
     .legend-pass{color:#237a9e}
     .legend-express{display:inline-block;filter:url(#expressColor)}
@@ -75,7 +76,7 @@
     .local-track-label.up{top:-178.5714%}.local-track-label.down{top:278.5714%}
     .station.terminal .local-track-label.down{display:block;top:178.5714%}
     .type-controls{position:absolute;left:3%;right:3%;top:280px;height:46px}
-    .type-button{position:absolute;top:8px;transform:translateX(-50%);width:70px;height:28px;padding:1px;border:1px solid #aabbaa;border-radius:6px;background:#f9faf3;color:#345443;font-size:10px;font-weight:750;cursor:pointer;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:3px}
+    .type-button{position:absolute;top:8px;transform:translateX(-50%);width:60px;height:28px;padding:1px;border:1px solid #aabbaa;border-radius:6px;background:#f9faf3;color:#345443;font-size:10px;font-weight:750;cursor:pointer;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:3px}
     .type-button svg{width:12px;height:12px;flex:none}
     .type-button:hover{background:#e3eddf}
     .num{display:flex;align-items:center;gap:2px;font-size:10px;color:#405b4a;letter-spacing:.12em;font-weight:750;margin-bottom:2px}
@@ -135,7 +136,7 @@
       .map{height:260px}
       .route-area{height:220px}
       .type-controls{top:220px;height:38px}
-      .type-button{width:64px;height:24px;top:6px;font-size:9px}
+      .type-button{width:56px;height:24px;top:6px;font-size:9px}
       .train{font-size:36px}
       .station{width:54px}
       .stop-switch,.stop-fixed{width:40px;height:18px;font-size:9px}
@@ -178,7 +179,7 @@
           <div class="stations" id="stations"></div><div class="train" id="train" role="img" aria-label="各駅停車の電車">🚃</div>
           <div class="train express" id="expressTrain" role="img" aria-label="急行列車">🚃</div>
         </div>
-        <div class="type-controls" id="typeControls" aria-label="駅タイプ"></div>
+        <div class="type-controls" id="typeControls" aria-label="ホームの形式"></div>
       </div></div>
       <div class="controls">
         <div class="buttons">
@@ -195,7 +196,7 @@
         <div class="board-legend" aria-label="操作説明">
           <span><span class="legend-express">🚃</span>急行：<strong class="legend-stop">停車</strong> or <strong class="legend-pass">通過</strong> をクリックで変更できます</span>
           <span>🚃普通：各駅に停まります</span>
-          <span>🏠駅のタイプを変更できます</span>
+          <span><svg class="legend-form-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6A5.8 5.8 0 0 1 13 4.8L14 6M14 2.5V6h-3.5M13.5 10A5.8 5.8 0 0 1 3 11.2L2 10M2 13.5V10h3.5"/></svg>ホームの形式を変更できます</span>
         </div>
       </div>
     </section>
@@ -456,8 +457,8 @@
     const typeControls = document.getElementById('typeControls');
     function updateTypeLabel(index) {
       const button = typeControls.children[index - 1];
-      button.querySelector('span').textContent = `タイプ${['','１','２','３'][stationTypes[index]]}`;
-      button.setAttribute('aria-label', `${names[index]}の駅タイプ ${stationTypes[index]}。クリックで切り替え`);
+      button.querySelector('span').textContent = `形式${['','１','２','３'][stationTypes[index]]}`;
+      button.setAttribute('aria-label', `${names[index]}のホーム形式 ${stationTypes[index]}。クリックで切り替え`);
       button.title = ['','共用ホーム','急行停車選択・普通停車','急行通過・普通停車'][stationTypes[index]];
     }
     function updateStationNames() {
@@ -796,10 +797,19 @@
         for (const normal of normals) {
           if (normal.phase !== 'dwell') continue;
           const station = stops[normal.step % stops.length];
-          normal.waitFor = normal.waitFor.filter(wait => physicalRouteOf(rapids[wait.index]) < wait.clearAtDistance - epsilon);
+          const normalDistance = physicalRouteOf(normal);
+          // A local between this train and an express takes priority over the express's passing request.
+          const nearestLocalBehind = normals.reduce((nearest, other) => other === normal ? nearest :
+            Math.min(nearest, physicalRouteGap(normalDistance, physicalRouteOf(other))), Infinity);
+          const noLocalBetween = rapid =>
+            physicalRouteGap(normalDistance, physicalRouteOf(rapid)) < nearestLocalBehind - epsilon;
+          normal.waitFor = normal.waitFor.filter(wait =>
+            physicalRouteOf(rapids[wait.index]) < wait.clearAtDistance - epsilon &&
+            (wait.shown || noLocalBetween(rapids[wait.index])));
           if (stationTypes[station] !== 1) rapids.forEach((rapid, index) => {
             const behind = routeGap(routeOf(normal), routeOf(rapid));
-            if (behind <= 1 + epsilon && !normal.waitFor.some(wait => wait.index === index)) {
+            if (behind <= 1 + epsilon && noLocalBetween(rapid) &&
+                !normal.waitFor.some(wait => wait.index === index)) {
               const crossAt = routeOf(rapid) + behind;
               const clearAtDistance = physicalRouteOf({ step: Math.round(crossAt), progress: 0 }) + overtakeReleaseDistance;
               normal.waitFor.push({ index, crossAt, clearAtDistance, shown: false });
