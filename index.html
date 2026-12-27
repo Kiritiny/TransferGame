@@ -146,6 +146,21 @@
       .diagram{margin-top:14px}
       #diagramSvg{height:clamp(253px,calc(110dvh - 409px),398px)}
     }
+    @media (orientation:landscape) and (pointer:coarse) and (max-height:500px){
+      /* Match the SVG viewBox height before the canvas scales to the screen width. */
+      #diagramSvg{height:398px}
+    }
+    @media (max-width:650px) and (orientation:portrait) and (pointer:coarse){
+      #scroll{height:var(--map-height)}
+      #routeMap{
+        -webkit-text-size-adjust:none;
+        text-size-adjust:none;
+        transform-origin:top left;
+        transform:scale(var(--map-scale,1));
+      }
+      .station,.type-button{width:50px}
+      .station-name{font-size:11px}
+    }
     @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}.overtake-caption{transform:translate(-50%,-110%)}.overtake-spark{display:none}}
   </style>
 </head>
@@ -1226,6 +1241,7 @@
     }
     generateRoute();
 
+    const portraitPhone = window.matchMedia('(max-width:650px) and (orientation:portrait) and (pointer:coarse)');
     function fitBoards() {
       const width = mapViewport.clientWidth;
       const height = Math.round(parseFloat(getComputedStyle(routeArea).height));
@@ -1233,14 +1249,20 @@
       lastFitWidth = width; lastFitHeight = height;
       const baseWidth = Math.max(1100, width);
       const scale = width / baseWidth;
-      for (const canvas of [routeMap, diagramCanvas]) {
-        canvas.style.width = `${baseWidth}px`;
-        canvas.style.zoom = String(scale);
-      }
+      routeMap.style.width = diagramCanvas.style.width = `${baseWidth}px`;
+      diagramCanvas.style.zoom = String(scale);
+      // Scale the whole map together so mobile Safari keeps labels inside their controls.
+      routeMap.style.zoom = portraitPhone.matches ? '1' : String(scale);
+      mapViewport.style.setProperty('--map-scale', scale);
+      mapViewport.style.setProperty('--map-height', `${routeMap.offsetHeight * scale}px`);
       drawTracks(baseWidth * 0.94, height);
       resizeDiagram(baseWidth - 30);
     }
     fitBoards();
+    portraitPhone.addEventListener('change', () => {
+      lastFitWidth = 0;
+      fitBoards();
+    });
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fitBoards).observe(mapViewport);
     else window.addEventListener('resize', fitBoards);
     render();
